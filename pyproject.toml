@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "govanswer-agent"
+version = "0.1.0"
+description = "面向政务服务的可溯源检索问答智能体"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+authors = [{name = "GovAnswer Agent contributors"}]
+keywords = ["government", "rag", "agent", "question-answering", "中文问答"]
+dependencies = []
+
+[project.scripts]
+govanswer = "govanswer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+govanswer = ["data/*.jsonl"]
+
