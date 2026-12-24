@@ -1,6 +1,10 @@
 """Review untrusted PR text on the runner. No checkout of the proposed code."""
 
 import html
+import io
+from pathlib import Path
+import sys
+import zipfile
 import json
 import os
 import subprocess
@@ -76,12 +80,7 @@ def review(diff):
     )
 
 
-def main():
-    repo, number, sha = (os.environ[k] for k in ("GH_REPO", "PR", "HEAD_SHA"))
-    path = f"repos/{repo}/pulls/{number}"
-    pr = api(path)
-    if pr["head"]["sha"] != sha:
-        raise RuntimeError("Review superseded")
+def generate(path, pr):
     pages = api(path + "/files?per_page=100", "--paginate", "--slurp")
     files = [f for page in pages for f in page]
     parts, omitted = prepare(files)
@@ -98,12 +97,59 @@ def main():
             + "\n\n"
             + summary
         )
+    Path(os.environ["RUNNER_TEMP"], "review.txt").write_text(
+        summary[:12000], encoding="utf-8"
+    )
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+        print(message_for(pr["head"]["sha"], summary), file=out)
+
+
+def message_for(sha, summary):
     # Render untrusted output as inert text, without pings or embedded media.
     message = (
         f"### AI 初审 · `{sha[:12]}` · Qwen2.5-Coder-7B\n\n"
         f"<pre>{html.escape(summary[:12000]).replace('@', '＠')}</pre>\n\n"
         "仅供终审参考。请核对变更和测试结果后再决定是否批准。"
     )
+    return message
+
+
+def read_report(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if archive.namelist() != ["review.txt"]:
+            raise ValueError("Unexpected review archive")
+        with archive.open("review.txt") as report:
+            raw = report.read(50001)
+        if not raw.strip() or len(raw) > 50000:
+            raise ValueError("Invalid review length")
+        return raw.decode("utf-8")
+
+
+def report_for(repo):
+    path = f"repos/{repo}/actions"
+    run = os.environ["RUN_ID"]
+    name = "govanswer-review-" + os.environ["ATTEMPT"]
+    items = api(f"{path}/runs/{run}/artifacts?name={name}")["artifacts"]
+    (item,) = items
+    if item["name"] != name or item["size_in_bytes"] > 100000:
+        raise ValueError("Unexpected report metadata")
+    data = subprocess.check_output(
+        ["gh", "api", f"{path}/artifacts/{int(item['id'])}/zip"]
+    )
+    return read_report(data)
+
+
+def main(mode):
+    repo, number, sha = (os.environ[k] for k in ("GH_REPO", "PR", "HEAD_SHA"))
+    path = f"repos/{repo}/pulls/{number}"
+    if mode == "generate":
+        pr = api(path)
+        if pr["head"]["sha"] != sha:
+            raise RuntimeError("Review superseded")
+        return generate(path, pr)
+    if mode != "publish":
+        raise ValueError("Expected generate or publish")
+    message = message_for(sha, report_for(repo))
     current = api(path)
     if (
         current["head"]["sha"] != sha
@@ -127,4 +173,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1])

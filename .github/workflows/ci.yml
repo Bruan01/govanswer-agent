@@ -49,3 +49,43 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  scan.tgz" | sha256sum -c -
           tar -xzf scan.tgz gitleaks
           ./gitleaks git --redact --log-opts="${BASE_SHA:+$BASE_SHA..}${HEAD_SHA:-$GITHUB_SHA}" "$GITHUB_WORKSPACE"
+
+  review:
+    name: GovAnswer AI
+    if: ${{ !github.event.pull_request.draft && github.event_name == 'pull_request' }}
+    needs: [tests, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.number }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Load verified CPU inference engine and Qwen2.5-Coder-7B
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/ggml-org/llama.cpp/releases/download/b13689/llama-b13689-bin-ubuntu-x64.tar.gz -o llama.tar.gz
+          echo 'f84fd92b0566fde76df8951272fa713927506731fb66cfcd00d5c975467a668f  llama.tar.gz' | sha256sum -c -
+          mkdir engine
+          tar -xzf llama.tar.gz -C engine --strip-components=1
+          curl -fsSL --retry 3 https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/1f629da0c8bed16b9e50cee91c70693650e66c35/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf -o model.gguf
+          echo '1664fccab734674a50763490a8c6931b70e3f2f8ec10031b54806d30e5f956b6  model.gguf' | sha256sum -c -
+          LD_LIBRARY_PATH="$PWD/engine" ./engine/llama-server -m model.gguf --host 127.0.0.1 --port 8181 -c 16384 -np 1 > server.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8181/health || { tail server.log; exit 1; }
+      - name: Review patches on this runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/review.py generate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: govanswer-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review.txt
+          if-no-files-found: error
+          retention-days: 3
