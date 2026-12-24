@@ -26,3 +26,5 @@ git switch -c feat/retrieval
 5. 请 @Bruan01 对照最新提交的 AI 评论和验证结果终审。有问题选 Request changes，通过选 Approve。所有必需检查通过、讨论解决且无合并冲突时，GitHub 自动 Squash 合并并清理同仓库的功能分支。
 
 检查失败可在 Actions 查看日志，临时下载失败可重跑。若 PR 显示未开启自动合并，请检查 GovAnswer review 中的 auto-merge 任务。主分支的审批规则由仓库 Rulesets 管理。
+
+<!-- Temporary check of required reviews. This change will be closed without merging. -->
