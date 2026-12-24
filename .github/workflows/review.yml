@@ -1,67 +1,76 @@
 name: GovAnswer review
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+  workflow_run:
+    workflows: [GovAnswer CI]
+    types: [completed]
 
-# This workflow uses the trusted base branch only. Never check out a PR ref,
-# run PR code, or interpolate a PR title, path or patch into a shell command.
+# Only consume GitHub metadata and one report. Only read the bounded plain-text report. Never use
+# caches, a PR checkout or any executable content from the triggering run.
 permissions: {}
 concurrency:
-  group: govanswer-review-${{ github.event.number }}
+  group: govanswer-review-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 env:
-  PR: ${{ github.event.number }}
-  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
-  review:
-    if: ${{ !github.event.pull_request.draft }}
+  identify:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+      contents: read
+    outputs:
+      number: ${{ steps.lookup.outputs.number }}
+    steps:
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.workflow_run.head_repository.full_name }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/commits/$HEAD_SHA/pulls" | jq -r \
+            --arg sha "$HEAD_SHA" --arg src "$SOURCE" --arg branch "$BRANCH" --arg base "$GH_REPO" '
+            .[] | select(.state=="open" and (.draft|not) and .base.ref=="main"
+              and .base.repo.full_name==$base and .head.repo.full_name==$src
+              and .head.ref==$branch and .head.sha==$sha)
+            | "number=\(.number)"' >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: identify
+    if: needs.identify.outputs.number != ''
+    env:
+      PR: ${{ needs.identify.outputs.number }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
       pull-requests: write
-      statuses: write
     steps:
-      - name: Record pending review on this exact revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GH_REPO/statuses/$HEAD_SHA" -f state=pending -f context='GovAnswer AI' \
-            -f target_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --silent
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: .github
-      - name: Load verified CPU inference engine and Qwen2.5-Coder-7B
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSL --retry 3 https://github.com/ggml-org/llama.cpp/releases/download/b13689/llama-b13689-bin-ubuntu-x64.tar.gz -o llama.tar.gz
-          echo 'f84fd92b0566fde76df8951272fa713927506731fb66cfcd00d5c975467a668f  llama.tar.gz' | sha256sum -c -
-          mkdir engine
-          tar -xzf llama.tar.gz -C engine --strip-components=1
-          curl -fsSL --retry 3 https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/1f629da0c8bed16b9e50cee91c70693650e66c35/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf -o model.gguf
-          echo '1664fccab734674a50763490a8c6931b70e3f2f8ec10031b54806d30e5f956b6  model.gguf' | sha256sum -c -
-          LD_LIBRARY_PATH="$PWD/engine" ./engine/llama-server -m model.gguf --host 127.0.0.1 --port 8181 -c 16384 -np 1 > server.log 2>&1 &
-          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8181/health || { tail server.log; exit 1; }
-      - name: Review patches and post a Chinese summary
+      - name: Publish the report as an advisory comment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I .github/review.py
-      - name: Report review completion
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ job.status }}
-        run: |
-          gh api "repos/$GH_REPO/statuses/$HEAD_SHA" -f state="$RESULT" -f context='GovAnswer AI' \
-            -f target_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --silent
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 -I .github/review.py publish
 
   auto-merge:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: [identify, publish]
+    if: needs.identify.outputs.number != ''
+    env:
+      PR: ${{ needs.identify.outputs.number }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -71,10 +80,9 @@ jobs:
       - name: Arm native squash auto-merge under the main branch rules
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_ID: ${{ github.event.pull_request.node_id }}
         run: |
           set -euo pipefail
-          # Only enqueue. Never call merge, approve or bypass branch protections.
+          # Do not approve or bypass branch protections.
           gh api "repos/$GH_REPO/rules/branches/main" | jq -e '
             any(.[]; .type=="pull_request" and .parameters.require_code_owner_review
               and .parameters.required_approving_review_count >= 1) and
@@ -82,8 +90,20 @@ jobs:
               ([.parameters.required_status_checks[].context] | contains(["GovAnswer AI","GovAnswer tests","GovAnswer secret scan"])))'
           current=$(gh api "repos/$GH_REPO/pulls/$PR")
           jq -e --arg sha "$HEAD_SHA" '.head.sha==$sha and .base.ref=="main" and .state=="open" and (.draft|not) and .auto_merge==null' <<< "$current" || exit 0
-          gh api graphql -f query='mutation($id:ID!, $sha:GitObjectID!){
+          if jq -e '.user.login=="Bruan01"' <<< "$current"; then
+            echo 'Maintainer-authored PR: manual final review and merge required.'
+            exit 0
+          fi
+          PR_ID=$(jq -er '.node_id' <<< "$current")
+          if gh api graphql -f query='mutation($id:ID!, $sha:GitObjectID!){
             enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$sha,mergeMethod:SQUASH}){
               pullRequest{number}
             }
-          }' -f id="$PR_ID" -f sha="$HEAD_SHA"
+          }' -f id="$PR_ID" -f sha="$HEAD_SHA"; then
+            exit 0
+          fi
+          # If the owner already approved while the report was publishing,
+          # GitHub may consider the PR immediately mergeable.
+          gh pr view "$PR" --json reviewDecision,mergeStateStatus,headRefOid |
+            jq -e --arg sha "$HEAD_SHA" '.headRefOid==$sha and .reviewDecision=="APPROVED" and .mergeStateStatus=="CLEAN"'
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
