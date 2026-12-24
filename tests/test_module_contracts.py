@@ -17,7 +17,9 @@ class ModuleContracts(unittest.TestCase):
                 parsed = interpret_turn(text, None)
                 self.assertIsInstance(parsed, Interpretation)
                 self.assertEqual(parsed.candidates, (matter,))
-                case = Case(matter, goal=parsed.goal or "eligibility", facts=parsed.facts)
+                case = Case(
+                    matter, goal=parsed.goal or "eligibility", facts=parsed.facts
+                )
                 result = evaluate_case(case)
                 self.assertIsInstance(result, Assessment)
                 claims = list(result.statements)
@@ -25,7 +27,9 @@ class ModuleContracts(unittest.TestCase):
                     claims.append(result.question)
                 self.assertTrue(claims)
                 self.assertTrue(all(claim.references for claim in claims))
-                refs = tuple(sorted({ref for claim in claims for ref in claim.references}))
+                refs = tuple(
+                    sorted({ref for claim in claims for ref in claim.references})
+                )
                 version = PILOT_VERSIONS[matter]
                 hits = retrieve(matter, version, parsed.query or text, refs)
                 self.assertEqual(tuple(hit.lines for hit in hits), refs)
