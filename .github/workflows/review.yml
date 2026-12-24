@@ -1,11 +1,10 @@
-name: GovAnswer review
+name: GovAnswer auto-merge
 on:
   workflow_run:
     workflows: [GovAnswer CI]
     types: [completed]
 
-# Only consume GitHub metadata and one report. Only read the bounded plain-text report. Never use
-# caches, a PR checkout or any executable content from the triggering run.
+# Use GitHub metadata only. Never check out PR code or read artifacts here.
 permissions: {}
 concurrency:
   group: govanswer-review-${{ github.event.workflow_run.head_sha }}
@@ -42,32 +41,8 @@ jobs:
               and .head.ref==$branch and .head.sha==$sha)
             | "number=\(.number)"' >> "$GITHUB_OUTPUT"
 
-  publish:
-    needs: identify
-    if: needs.identify.outputs.number != ''
-    env:
-      PR: ${{ needs.identify.outputs.number }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: .github
-      - name: Publish the report as an advisory comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python3 -I .github/review.py publish
-
   auto-merge:
-    needs: [identify, publish]
+    needs: identify
     if: needs.identify.outputs.number != ''
     env:
       PR: ${{ needs.identify.outputs.number }}
@@ -87,7 +62,7 @@ jobs:
             any(.[]; .type=="pull_request" and .parameters.require_code_owner_review
               and .parameters.required_approving_review_count >= 1) and
             any(.[]; .type=="required_status_checks" and
-              ([.parameters.required_status_checks[].context] | contains(["GovAnswer AI","GovAnswer tests","GovAnswer secret scan"])))'
+              ([.parameters.required_status_checks[].context] | contains(["GovAnswer tests","GovAnswer secret scan"])))'
           current=$(gh api "repos/$GH_REPO/pulls/$PR")
           jq -e --arg sha "$HEAD_SHA" '.head.sha==$sha and .base.ref=="main" and .state=="open" and (.draft|not) and .auto_merge==null' <<< "$current" || exit 0
           if jq -e '.user.login=="Bruan01"' <<< "$current"; then
@@ -102,7 +77,7 @@ jobs:
           }' -f id="$PR_ID" -f sha="$HEAD_SHA"; then
             exit 0
           fi
-          # If the owner already approved while the report was publishing,
+          # If the owner already approved before this job started,
           # GitHub may consider the PR immediately mergeable.
           gh pr view "$PR" --json reviewDecision,mergeStateStatus,headRefOid |
             jq -e --arg sha "$HEAD_SHA" '.headRefOid==$sha and .reviewDecision=="APPROVED" and .mergeStateStatus=="CLEAN"'
