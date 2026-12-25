@@ -7,4 +7,5 @@ build/
 dist/
 .env
 .DS_Store
+var/
 

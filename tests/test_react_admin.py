@@ -1,0 +1,233 @@
+"""Model-directed tool calls, persistence, authentication, and key isolation."""
+
+import copy
+from io import BytesIO
+from http.client import HTTPConnection
+from http.cookies import SimpleCookie
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from unittest.mock import patch
+import uuid
+
+from govanswer.agent import GovAgent
+from govanswer.application import Application, RequestError
+from govanswer.knowledge import Index, load_documents
+from govanswer.pilot import create_pilot_workflow
+from govanswer.provider import DEFAULT_CONFIG, ProviderError, SiliconFlow, validate_config
+from govanswer.react_agent import ReactAgent
+from govanswer.storage import Store
+from govanswer.web import create_server
+from govanswer.workflow import Session
+
+
+class FakeProvider:
+    """Deterministic remote protocol fixture, not a real model result."""
+    def __init__(self):
+        self.calls = 0
+
+    def step(self, config, messages, tools):
+        self.calls += 1
+        names = [message.get("tool_call_id") for message in messages if message["role"] == "tool"]
+        order = ("understand_question", "evaluate_case", "retrieve_evidence")
+        if len(names) < 3:
+            name = order[len(names)]
+            return {"role": "assistant", "content": None, "tool_calls": [
+                {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
+            ]}, {"total_tokens": 10}
+        rule = next(json.loads(message["content"])["assessment"] for message in messages
+                    if message.get("tool_call_id") == "evaluate_case")
+        if rule.get("question"):
+            text = rule["question"]["text"] + " [E1]"
+        else:
+            text = rule["statements"][0]["text"] + " [E1]"
+        return {"role": "assistant", "content": text, "tool_calls": []}, {"total_tokens": 20}
+
+    def models(self, config):
+        if not config["api_key"]:
+            raise ProviderError("尚未填写 API Key。")
+        return ["test/chat-model"]
+
+    def test(self, config):
+        if not config["api_key"]:
+            raise ProviderError("尚未填写 API Key。")
+        return {"ok": True, "model": config["model"], "reply": "连接成功", "latency_ms": 1,
+                "usage": {"total_tokens": 3}}
+
+
+def enabled():
+    return {**DEFAULT_CONFIG, "enabled": True, "api_key": "test-fixture-key", "model": "test/chat-model"}
+
+
+class ReactTests(unittest.TestCase):
+    def test_model_calls_registered_tools_and_events_match_actual_execution(self):
+        provider = FakeProvider()
+        events = []
+        result = ReactAgent(create_pilot_workflow(), provider).run(
+            Session(), "失业保险金能网上办吗？", enabled(), lambda name, value: events.append((name, copy.deepcopy(value))),
+        )
+        self.assertEqual(result["generation"]["mode"], "react")
+        self.assertEqual(result["generation"]["usage"]["total_tokens"], 50)
+        self.assertEqual([row["tool"] for row in result["trace"]],
+                         ["understand_question", "evaluate_case", "retrieve_evidence"])
+        self.assertEqual([value["tool"] for name, value in events if name == "tool_start"],
+                         [row["tool"] for row in result["trace"]])
+        self.assertTrue(all(row["placeholder"] and row["status"] == "completed" for row in result["trace"]))
+        self.assertIn("网上办理", result["reply"])
+        self.assertIn("[E1]", result["reply"])
+
+    def test_key_disabled_never_calls_remote_provider(self):
+        provider = FakeProvider()
+        result = ReactAgent(create_pilot_workflow(), provider).run(Session(), "失业保险金能网上办吗？", DEFAULT_CONFIG)
+        self.assertEqual(provider.calls, 0)
+        self.assertEqual(result["generation"]["mode"], "local")
+        self.assertEqual(result["trace"], [])
+
+    def test_tool_budget_failure_falls_back_without_fabricated_success(self):
+        class LoopProvider(FakeProvider):
+            def step(self, config, messages, tools):
+                return {"content": None, "tool_calls": [{"id": "loop", "type": "function",
+                        "function": {"name": "unregistered", "arguments": "{}"}}]}, {}
+        result = ReactAgent(create_pilot_workflow(), LoopProvider()).run(
+            Session(), "失业保险金能网上办吗？", {**enabled(), "max_steps": 2},
+        )
+        self.assertEqual(result["generation"]["mode"], "fallback")
+        self.assertEqual(len(result["trace"]), 2)
+        self.assertTrue(all(row["status"] == "error" for row in result["trace"]))
+        self.assertIn("网上办理", result["reply"])
+
+    def test_case_correction_survives_persistence_and_retries_are_cached(self):
+        provider = FakeProvider()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "records.sqlite3"
+            store = Store(path)
+            store.set_setting("model_api", enabled())
+            app = Application(store, create_pilot_workflow(), provider)
+            conversation_id = str(uuid.uuid4())
+            first = "公司裁员了，已办失业登记，也在找工作，累计交了十八个月，能领失业保险金吗？"
+            result = app.chat("owner-a", conversation_id, [first])
+            self.assertEqual(result["action"], "answer")
+            count = provider.calls
+            self.assertTrue(app.chat("owner-a", conversation_id, [first])["cached"])
+            self.assertEqual(provider.calls, count)
+            store.close()
+            store = Store(path)
+            app = Application(store, create_pilot_workflow(), provider)
+            correction = app.chat("owner-a", conversation_id, [first, "更正一下，只交了十个月。"])
+            self.assertEqual(correction["case"]["facts"]["insurance_months"], 10)
+            self.assertEqual(correction["case"]["pending"], "has_remaining_benefit_period")
+            with self.assertRaises(RequestError):
+                app.chat("owner-b", conversation_id, [first])
+            self.assertEqual(store.list_conversations(owner="owner-b")["total"], 0)
+            self.assertEqual(store.stats()["turns"], 2)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            store.close()
+
+    def test_config_rejects_key_redirects_and_enabled_without_credentials(self):
+        for data in ({"base_url": "https://example.org/v1", "api_key": "fixture-key"}, {"enabled": True}):
+            with self.assertRaises(ValueError):
+                validate_config(data, DEFAULT_CONFIG)
+
+
+class ProviderProtocolTests(unittest.TestCase):
+    def test_actual_transport_uses_bearer_and_tools_without_returning_reasoning(self):
+        response = {
+            "choices": [{"message": {"content": None, "reasoning_content": "private fixture text",
+                         "tool_calls": [{"id": "c1", "type": "function", "function": {
+                             "name": "understand_question", "arguments": "{}"}}]}}],
+            "usage": {"total_tokens": 12},
+        }
+        with patch("govanswer.provider.build_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value = BytesIO(json.dumps(response).encode())
+            message, usage = SiliconFlow().step(enabled(), [{"role": "user", "content": "测试"}], [])
+            request = opener.return_value.open.call_args[0][0]
+            self.assertEqual(request.full_url, "https://api.siliconflow.cn/v1/chat/completions")
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-fixture-key")
+            payload = json.loads(request.data)
+            self.assertEqual(payload["tool_choice"], "auto")
+            self.assertIn("tools", payload)
+            self.assertNotIn("reasoning_content", message)
+            self.assertNotIn("private fixture text", json.dumps(message))
+            self.assertEqual(usage["total_tokens"], 12)
+
+
+class AdminHTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.server = create_server(GovAgent(Index(load_documents())), port=0, provider=FakeProvider())
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.cookies = {}
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+    def request(self, method, path, data=None, client=None):
+        cookies = self.cookies if client is None else client
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        try:
+            body = json.dumps(data, ensure_ascii=False).encode() if data is not None else None
+            connection.request(method, path, body, {"Content-Type": "application/json",
+                               "Cookie": "; ".join(key + "=" + value for key, value in cookies.items())})
+            response = connection.getresponse()
+            for key, value in response.getheaders():
+                if key.lower() == "set-cookie":
+                    parsed = SimpleCookie()
+                    parsed.load(value)
+                    cookies.update({name: morsel.value for name, morsel in parsed.items()})
+            raw = response.read()
+            return response.status, raw
+        finally:
+            connection.close()
+
+    def setup_admin(self):
+        status, _ = self.request("POST", "/api/admin/setup", {"password": "test-password-123"})
+        self.assertEqual(status, 200)
+
+    def test_login_settings_key_redaction_and_admin_only_records(self):
+        self.assertEqual(self.request("GET", "/api/admin/settings")[0], 401)
+        self.setup_admin()
+        config = {**enabled()}
+        self.assertEqual(self.request("POST", "/api/admin/settings", config)[0], 200)
+        status, body = self.request("GET", "/api/admin/settings")
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"test-fixture-key", body)
+        self.assertTrue(json.loads(body)["config"]["key_configured"])
+        cid = str(uuid.uuid4())
+        status, body = self.request("POST", "/api/chat", {"conversation_id": cid, "messages": ["失业保险金能网上办吗？"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["generation"]["mode"], "react")
+        self.assertEqual(self.request("GET", "/api/admin/conversations", client={})[0], 401)
+        status, body = self.request("GET", "/api/admin/conversations?q=%E5%A4%B1%E4%B8%9A")
+        self.assertEqual(json.loads(body)["total"], 1)
+        status, body = self.request("GET", "/api/admin/conversations/" + cid)
+        self.assertEqual(len(json.loads(body)["turns"][0]["result"]["trace"]), 3)
+        status, _ = self.request("DELETE", "/api/conversations/" + cid)
+        self.assertEqual(status, 200)
+        status, body = self.request("GET", "/api/admin/conversations?status=deleted")
+        self.assertEqual(json.loads(body)["total"], 1)
+        self.assertEqual(json.loads(self.request("GET", "/api/conversations")[1])["conversations"], [])
+        self.request("POST", "/api/admin/logout", {})
+        self.assertEqual(self.request("GET", "/api/admin/settings")[0], 401)
+        self.assertEqual(self.request("POST", "/api/admin/login", {"password": "wrong-password"})[0], 400)
+        self.assertEqual(self.request("POST", "/api/admin/login", {"password": "test-password-123"})[0], 200)
+
+    def test_sse_reports_executed_tools_and_returns_final_result(self):
+        self.setup_admin()
+        self.request("POST", "/api/admin/settings", enabled())
+        status, body = self.request("POST", "/api/chat", {"conversation_id": str(uuid.uuid4()),
+                                   "messages": ["失业保险金能网上办吗？"], "stream": True})
+        self.assertEqual(status, 200)
+        text = body.decode()
+        self.assertEqual(text.count("event: tool_start"), 3)
+        self.assertEqual(text.count("event: tool_end"), 3)
+        self.assertIn("event: result", text)
+        self.assertNotIn("test-fixture-key", text)
+        self.assertNotIn("reasoning_content", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
