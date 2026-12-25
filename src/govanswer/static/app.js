@@ -1,0 +1,368 @@
+'use strict';
+
+const $ = (selector) => document.querySelector(selector);
+const storeKey = 'govanswer.chats.v1';
+const fieldNames = {
+  insurance_months: '累计缴费月数', insurance_year_met: '缴费满一年',
+  involuntary_job_loss: '非本人意愿失业', unemployment_registered: '已办失业登记',
+  seeking_work: '有求职打算', has_remaining_benefit_period: '还有领取期限',
+  application_actor: '办理人', last_insured_region: '最后参保地',
+  insurance_type: '参保身份', has_termination_document: '有解除或终止证明',
+  card_usable: '社保卡可正常使用', birth_setting: '出生场所',
+  birth_in_guangdong: '在广东省出生', qualified_birth_facility: '机构有助产资质',
+  planned_registration_in_guangdong: '拟在广东省落户', mother_info_verifiable: '母亲信息可核实',
+  missing_parent_info: '父母信息缺项', has_authorization: '有母亲委托书',
+};
+const values = { self: '本人', mother: '母亲', father: '父亲', delegate: '他人代办',
+  facility: '助产机构内', outside: '助产机构外', none: '无缺项', flexible: '灵活就业', employee: '单位职工' };
+const reasons = { ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
+  missing_evidence: '部分依据待核实', knowledge_gap: '部分要求待核实',
+  user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入' };
+const titles = { 'FS-001': '失业保险金申领', 'FS-002': '出生医学证明首次签发' };
+const state = { chats: [], activeId: null, pending: null, loading: true };
+let toastTimer;
+let storageNotice = false;
+
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function icon(name, className) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+function toast(message) {
+  $('#toast').textContent = message;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 2600);
+}
+function current() { return state.chats.find(chat => chat.id === state.activeId); }
+function save() {
+  try { sessionStorage.setItem(storeKey, JSON.stringify({ chats: state.chats, activeId: state.activeId })); }
+  catch (_) {
+    if (!storageNotice) { toast('本次对话仍可继续，刷新后的记录可能不保留。'); storageNotice = true; }
+  }
+}
+function load() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storeKey));
+    if (!saved || !Array.isArray(saved.chats)) return;
+    state.chats = saved.chats.filter(chat => chat && typeof chat.id === 'string' &&
+      Array.isArray(chat.messages) && chat.messages.every(msg => msg &&
+      ['user', 'assistant'].includes(msg.role) && typeof msg.text === 'string')).slice(0, 30);
+    state.activeId = state.chats.some(chat => chat.id === saved.activeId) ? saved.activeId : state.chats[0]?.id;
+  } catch (_) { /* An invalid stored draft starts as a fresh conversation. */ }
+}
+function newChat() {
+  const empty = state.chats.find(chat => !chat.messages.length);
+  if (empty) { state.activeId = empty.id; }
+  else {
+    if (state.chats.length >= 30) { toast('当前已有 30 个对话，请先删除一个。'); return; }
+    const id = crypto.randomUUID();
+    state.chats.unshift({ id, title: '新对话', messages: [], draft: '' });
+    state.activeId = id;
+  }
+  render(); save(); closeMobile(); $('#message-input').focus();
+}
+function setSidebar(open) {
+  if (matchMedia('(max-width: 720px)').matches) {
+    document.body.classList.toggle('mobile-sidebar', open);
+    $('#backdrop').hidden = !open;
+    $('#open-sidebar').hidden = false;
+  } else {
+    document.body.classList.toggle('sidebar-hidden', !open);
+    $('#open-sidebar').hidden = open;
+    $('#backdrop').hidden = true;
+  }
+}
+function closeMobile() {
+  if (matchMedia('(max-width: 720px)').matches) setSidebar(false);
+}
+function renderSidebar() {
+  const list = $('#chat-list');
+  list.replaceChildren();
+  const history = state.chats.filter(chat => chat.messages.length);
+  if (!history.length) list.append(node('div', 'history-empty', '从一个问题开始，\n对话会出现在这里。'));
+  for (const chat of history) {
+    const row = node('div', 'chat-row' + (chat.id === state.activeId ? ' active' : ''));
+    const link = node('button', 'chat-link', chat.title);
+    link.title = chat.title;
+    link.setAttribute('aria-current', chat.id === state.activeId ? 'true' : 'false');
+    link.onclick = () => { state.activeId = chat.id; render(); save(); closeMobile(); };
+    const remove = node('button', 'delete-chat');
+    remove.setAttribute('aria-label', '删除对话：' + chat.title);
+    remove.title = '删除对话'; remove.append(icon('trash'));
+    remove.onclick = async () => {
+      if (!confirm('从你的会话列表移除这个对话？管理后台仍会保留咨询记录。')) return;
+      try {
+        const response = await fetch('/api/conversations/' + encodeURIComponent(chat.id), { method: 'DELETE' });
+        if (!response.ok && response.status !== 404) throw new Error('delete failed');
+      } catch (_) { toast('删除未完成，请稍后重试。'); return; }
+      if (state.pending?.chatId === chat.id) {
+        state.pending.controller.abort(); state.pending = null;
+      }
+      state.chats = state.chats.filter(item => item.id !== chat.id);
+      if (state.activeId === chat.id) state.activeId = state.chats[0]?.id;
+      if (!state.activeId) newChat(); else { render(); save(); }
+    };
+    row.append(link, remove); list.append(row);
+  }
+}
+function sourceDialog(source) {
+  const dialog = node('dialog');
+  const header = node('div', 'dialog-header');
+  const close = node('button', 'icon-button');
+  close.setAttribute('aria-label', '关闭来源'); close.append(icon('close'));
+  header.append(node('h2', '', '指南原文'), close);
+  const location = source.lines ? `第 ${source.lines.start}–${source.lines.end} 行` : '';
+  dialog.append(header, node('p', 'source-meta', `${titles[source.matter] || source.matter} · 版本 ${source.version} · ${source.section} · ${location}`),
+    node('div', 'source-text', source.text));
+  try {
+    const url = new URL(source.url);
+    if (url.protocol === 'https:') {
+      const link = node('a', 'source-link', '查看官方办事指南');
+      link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.append(icon('link'));
+      dialog.append(link);
+    }
+  } catch (_) { /* A missing source URL does not become a link. */ }
+  close.onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  document.body.append(dialog); dialog.showModal();
+}
+function renderAssistant(message) {
+  const wrap = node('article', 'message assistant-message');
+  const header = node('div', 'assistant-header');
+  const mark = node('span', 'brand-mark'); mark.append(icon('spark'));
+  header.append(mark, node('span', '', 'GovAnswer'));
+  wrap.append(header, node('div', 'message-text', message.text));
+  const data = message.data;
+  if (data?.generation) {
+    const names = { react: 'ReAct · ' + data.generation.model, local: '本地流程', fallback: '本地答复 · API 未完成', imported: '历史记录' };
+    header.append(node('span', 'generation-label', names[data.generation.mode] || ''));
+  }
+  if (data?.sources?.length) {
+    const sources = node('div', 'source-list');
+    data.sources.forEach((source, index) => {
+      const chip = node('button', 'source-chip');
+      chip.append(icon('book'), document.createTextNode(`${index + 1} · ${source.section || '办事指南'}`));
+      chip.title = '查看指南原文'; chip.onclick = () => sourceDialog(source); sources.append(chip);
+    });
+    wrap.append(sources);
+  }
+  if (data?.decision) {
+    const detail = node('details', 'decision');
+    const summary = node('summary');
+    summary.append(icon('check'), document.createTextNode(reasons[data.decision.reason] || '查看本轮判断'), icon('chevron', 'chevron'));
+    const body = node('div', 'decision-body');
+    body.append(node('p', '', data.decision.explanation));
+    const facts = Object.entries(data.case?.facts || {});
+    if (facts.length) {
+      const list = node('div', 'fact-list');
+      facts.forEach(([key, value]) => {
+        const label = fieldNames[key] || '其他已知信息';
+        const v = typeof value === 'boolean' ? (value ? '是' : '否') : (values[value] || String(value));
+        list.append(node('span', 'fact', `${label}：${v}`));
+      });
+      body.append(node('p', '', '这轮已记住的情况'), list);
+    }
+    const missing = data.decision.missing_fields || [];
+    if (missing.length) body.append(node('p', '', '待确认：' + missing.map(key => fieldNames[key] || '相关办理情况').join('、')));
+    if (data.decision.knowledge_gap) body.append(node('p', '', data.decision.knowledge_gap));
+    detail.append(summary, body); wrap.append(detail);
+  }
+  if (data?.trace?.length) {
+    const detail = node('details', 'trace-detail');
+    detail.append(node('summary', '', `查看工具轨迹 · ${data.trace.length} 次调用`));
+    data.trace.forEach(item => {
+      const line = node('div', 'execution-row');
+      line.append(icon(item.status === 'completed' ? 'check' : 'close'),
+        node('span', '', item.label), node('span', 'execution-tag', item.placeholder ? '占位工具' : '工具'),
+        node('span', '', `${item.latency_ms || 0} ms`));
+      detail.append(line, node('pre', '', JSON.stringify(item.observation || {}, null, 2)));
+    });
+    wrap.append(detail);
+  }
+  const tools = node('div', 'message-tools');
+  const copy = node('button', 'icon-button');
+  copy.setAttribute('aria-label', '复制回答'); copy.title = '复制回答'; copy.append(icon('copy'));
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(message.text); toast('回答已复制'); }
+    catch (_) { toast('复制未完成，请选择回答文字后复制。'); }
+  };
+  tools.append(copy); wrap.append(tools); return wrap;
+}
+function renderMessages() {
+  const chat = current();
+  const list = $('#messages'); list.replaceChildren();
+  $('#main').classList.toggle('empty', !chat?.messages.length);
+  for (const message of chat?.messages || []) {
+    if (message.role === 'user') {
+      const wrap = node('article', 'message user-message');
+      wrap.append(node('div', 'user-bubble', message.text)); list.append(wrap);
+    } else list.append(renderAssistant(message));
+  }
+  if (state.pending?.chatId === chat?.id) {
+    const wrap = node('div', 'message assistant-message loading');
+    wrap.setAttribute('role', 'status'); wrap.setAttribute('aria-label', '正在核对办事指南');
+    const dots = node('div', 'pending-dots');
+    for (let i = 0; i < 3; i++) dots.append(node('span'));
+    const execution = node('div', 'execution');
+    const label = node('div', 'execution-label');
+    label.append(node('span', 'running-dot'), node('span', '', state.pending.label || '正在读取会话与工具配置'));
+    execution.append(label);
+    (state.pending.trace || []).forEach(item => {
+      const row = node('div', 'execution-row');
+      row.append(icon(item.status === 'completed' ? 'check' : 'chevron'), node('span', '', item.label),
+        node('span', 'execution-tag', item.placeholder ? '占位' : ''));
+      execution.append(row);
+    });
+    wrap.append(execution, dots); list.append(wrap);
+  }
+  if (chat?.error) {
+    const box = node('div', 'error-box', chat.error);
+    const retry = node('button', 'retry-button', '重新查询');
+    retry.disabled = Boolean(state.pending); retry.onclick = () => requestAnswer(chat);
+    box.append(retry); list.append(box);
+  }
+  requestAnimationFrame(() => { $('#scroll-area').scrollTop = $('#scroll-area').scrollHeight; });
+}
+function resizeInput() {
+  const input = $('#message-input');
+  input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+  const count = input.value.length;
+  $('#char-count').textContent = count > 800 ? `${count}/1000` : '';
+  $('#send-button').disabled = !input.value.trim() || Boolean(state.pending) || state.loading;
+}
+function render() {
+  renderSidebar(); renderMessages();
+  const input = $('#message-input');
+  input.value = current()?.draft || '';
+  $('#messages').setAttribute('aria-busy', String(state.pending?.chatId === state.activeId));
+  resizeInput();
+}
+async function requestAnswer(chat) {
+  if (state.pending) return;
+  chat.error = null;
+  const controller = new AbortController();
+  const pending = { chatId: chat.id, controller, trace: [] };
+  state.pending = pending; render();
+  const timeout = setTimeout(() => controller.abort(), 780000);
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversation_id: chat.id, stream: true,
+        messages: chat.messages.filter(m => m.role === 'user').map(m => m.text) }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('request failed');
+    let data;
+    if (response.headers.get('Content-Type')?.includes('text/event-stream')) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder(); let buffer = '';
+      while (true) {
+        const chunk = await reader.read();
+        buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+        let boundary;
+        while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+          const block = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+          const eventName = block.split('\n').find(line => line.startsWith('event: '))?.slice(7);
+          const value = JSON.parse(block.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n'));
+          if (eventName === 'result') data = value;
+          else if (eventName === 'error') throw new Error(value.error);
+          else if (eventName === 'model_start') pending.label = `模型正在选择下一步动作 · 第 ${value.step} 步`;
+          else if (eventName === 'tool_start' || eventName === 'tool_end') {
+            const index = pending.trace.findIndex(item => item.step === value.step);
+            if (index === -1) pending.trace.push(value); else pending.trace[index] = value;
+            pending.label = eventName === 'tool_start' ? '正在调用：' + value.label : '工具已返回，模型继续处理';
+          } else if (eventName === 'fallback') pending.label = value.label;
+          if (state.activeId === chat.id && state.pending === pending) renderMessages();
+        }
+        if (chunk.done) break;
+      }
+    } else data = await response.json();
+    if (typeof data.reply !== 'string') throw new Error('invalid response');
+    chat.messages.push({ role: 'assistant', text: data.reply, data });
+    chat.synced = true;
+  } catch (_) {
+    if (state.chats.some(item => item.id === chat.id)) chat.error = '这次查询没有完成。你的问题和已知情况已保留，可以重新查询。';
+  } finally {
+    clearTimeout(timeout);
+    if (state.pending === pending) state.pending = null;
+    save(); render();
+  }
+}
+async function send(text) {
+  text = text.trim();
+  if (!text || state.pending || state.loading) return;
+  if (text.length > 1000) { toast('请将本轮问题控制在 1000 字以内。'); return; }
+  const chat = current();
+  if (chat.messages.filter(m => m.role === 'user').length >= 100) { toast('本次对话已满 100 轮，请新建对话继续。'); return; }
+  if (!chat.messages.length) chat.title = text.length > 18 ? text.slice(0, 18) + '…' : text;
+  chat.messages.push({ role: 'user', text }); chat.draft = ''; save();
+  await requestAnswer(chat);
+  if (state.activeId === chat.id && matchMedia('(min-width: 721px)').matches) $('#message-input').focus();
+}
+
+$('#chat-form').addEventListener('submit', event => { event.preventDefault(); send($('#message-input').value); });
+$('#message-input').addEventListener('input', () => { current().draft = $('#message-input').value; resizeInput(); save(); });
+$('#message-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(event.target.value); }
+});
+$('#new-chat').onclick = newChat;
+$('#close-sidebar').onclick = () => setSidebar(false);
+$('#open-sidebar').onclick = () => setSidebar(true);
+$('#backdrop').onclick = closeMobile;
+$('#info-button').onclick = () => $('#info-dialog').showModal();
+$('#close-info').onclick = () => $('#info-dialog').close();
+$('#info-dialog').addEventListener('click', event => { if (event.target === $('#info-dialog')) $('#info-dialog').close(); });
+document.querySelectorAll('[data-prompt]').forEach(button => { button.onclick = () => send(button.dataset.prompt); });
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); newChat(); }
+  if (event.key === 'Escape') closeMobile();
+});
+matchMedia('(max-width: 720px)').addEventListener('change', () => {
+  document.body.classList.remove('mobile-sidebar', 'sidebar-hidden');
+  setSidebar(!matchMedia('(max-width: 720px)').matches);
+});
+load();
+if (!state.chats.length) newChat(); else render();
+setSidebar(!matchMedia('(max-width: 720px)').matches);
+
+async function syncHistory() {
+  try {
+    let response = await fetch('/api/conversations');
+    if (!response.ok) throw new Error('history unavailable');
+    let remote = (await response.json()).conversations;
+    const known = new Set(remote.map(chat => chat.id));
+    let imported = false;
+    for (const chat of state.chats.filter(item => item.messages.length && !item.synced && !known.has(item.id))) {
+      const result = await fetch('/api/conversations/import', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: chat.id, messages: chat.messages }) });
+      if (result.ok) imported = true;
+    }
+    if (imported) remote = (await (await fetch('/api/conversations')).json()).conversations;
+    const cached = new Map(state.chats.map(chat => [chat.id, chat]));
+    remote.forEach(chat => {
+      chat.synced = true; chat.draft = cached.get(chat.id)?.draft || '';
+      const old = cached.get(chat.id);
+      if (old?.messages.at(-1)?.role === 'user' && old.messages.length === chat.messages.length + 1) {
+        chat.messages.push(old.messages.at(-1)); chat.error = old.error || '上轮消息尚未完成，可以重新查询。';
+      }
+    });
+    state.chats = [...state.chats.filter(chat => !chat.messages.length), ...remote];
+    if (!state.chats.some(chat => chat.id === state.activeId)) state.activeId = state.chats[0]?.id;
+    if (!state.activeId) newChat();
+    save();
+  } catch (_) { toast('历史记录暂未同步，仍可继续咨询。'); }
+  finally { state.loading = false; render(); }
+}
+syncHistory();

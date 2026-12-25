@@ -2,60 +2,27 @@
 
 import argparse
 from dataclasses import asdict
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
-from urllib.parse import urlsplit
 
 from .agent import GovAgent
 from .knowledge import Index, load_documents
 from .pilot import create_pilot_workflow
 from .workflow import Session
+from .web import create_server
 
 
-def serve(agent: GovAgent, host: str, port: int) -> None:
-    class Handler(BaseHTTPRequestHandler):
-        def send_json(self, status: int, data: dict) -> None:
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self) -> None:
-            if urlsplit(self.path).path == "/health":
-                self.send_json(200, {"status": "ok"})
-            else:
-                self.send_json(404, {"error": "not found"})
-
-        def do_POST(self) -> None:
-            if urlsplit(self.path).path != "/ask":
-                self.send_json(404, {"error": "not found"})
-                return
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 65536:
-                    raise ValueError("request body must be 1 to 65536 bytes")
-                data = json.loads(self.rfile.read(length).decode("utf-8"))
-                if not isinstance(data, dict):
-                    raise ValueError("request must be a JSON object")
-                result = agent.ask(data.get("question"), data.get("region", ""),
-                                   data.get("top_k", 3))
-            except (ValueError, UnicodeError) as exc:
-                self.send_json(400, {"error": str(exc)})
-                return
-            self.send_json(200, result)
-
-    with ThreadingHTTPServer((host, port), Handler) as server:
+def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var") -> None:
+    with create_server(agent, host, port, data_dir=data_dir) as server:
         print(f"GovAnswer listening on http://{host}:{server.server_port}", flush=True)
+        print(f"管理后台：http://{host}:{server.server_port}/admin", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
 
 
-def chat(json_output: bool) -> None:
+def chat(json_output: bool, explain: bool = False) -> None:
     workflow = create_pilot_workflow()
     state = Session()
     if not json_output:
@@ -86,6 +53,7 @@ def chat(json_output: bool) -> None:
                 "reply": turn.reply,
                 "case": asdict(case) if case else None,
                 "sources": [asdict(source) for source in turn.evidence],
+                "decision": asdict(turn.decision) if turn.decision else None,
             }, ensure_ascii=False))
             continue
         print(f"窗口 > {turn.reply}")
@@ -93,6 +61,17 @@ def chat(json_output: bool) -> None:
             lines = evidence.lines
             location = str(lines.start) if lines.start == lines.end else f"{lines.start}–{lines.end}"
             print(f"  [{evidence.matter} v{evidence.version} · {evidence.section} · {location} 行] {evidence.url}")
+        if explain and turn.decision:
+            print(f"  [本轮判断] {turn.decision.explanation}")
+            case = turn.case
+            if case:
+                print(f"  [当前事项] {case.matter} · {case.goal}")
+                print("  [已知事实] " + json.dumps(dict(case.facts), ensure_ascii=False))
+            if turn.decision.missing_fields:
+                print("  [待确认字段] " + "、".join(turn.decision.missing_fields))
+            if turn.decision.missing_references:
+                positions = [f"{ref.start}–{ref.end} 行" for ref in turn.decision.missing_references]
+                print("  [待核实原文] " + "、".join(positions))
 
 
 def main() -> None:
@@ -106,22 +85,24 @@ def main() -> None:
     ask.add_argument("--top-k", type=int, default=3)
     chat_command = commands.add_parser("chat", help="运行三水区两项业务的本地多轮演示")
     chat_command.add_argument("--json", action="store_true", help="每轮输出一条 JSON 记录")
-    server = commands.add_parser("serve", help="启动本地 HTTP 服务")
+    chat_command.add_argument("--explain", action="store_true", help="显示本轮判断原因、已知事实和关键缺项")
+    server = commands.add_parser("serve", help="启动聊天网页和本地 HTTP 服务")
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8000)
+    server.add_argument("--data-dir", default="var", help="会话与管理配置的本地保存目录")
     args = parser.parse_args()
     try:
         if args.command == "chat":
             if args.knowledge or args.model:
                 parser.error("chat uses the bundled pilot guides and local adapters")
-            chat(args.json)
+            chat(args.json, args.explain)
             return
         agent = GovAgent(Index(load_documents(args.knowledge)), args.model)
         if args.command == "ask":
             print(json.dumps(agent.ask(args.question, args.region, args.top_k),
                              ensure_ascii=False, indent=2))
         else:
-            serve(agent, args.host, args.port)
+            serve(agent, args.host, args.port, args.data_dir)
     except (ValueError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
