@@ -109,8 +109,18 @@ def main() -> None:
     server = commands.add_parser("serve", help="启动本地 HTTP 服务")
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8000)
+    kg = commands.add_parser(
+        "kg", help="政务知识图谱：构建、查询与条件判断",
+        description="政务知识图谱（12 份指南）。子命令：build / list / show / facts / query / diff。",
+        epilog="例如：govanswer kg query FS-001 --facts-file examples/kg/fs001_complete.json；"
+               "使用 govanswer kg <子命令> --help 查看各子命令选项。",
+    )
+    kg.add_argument("kg_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.command == "kg":
+            from .kg.cli import main as kg_main
+            raise SystemExit(kg_main(args.kg_args))
         if args.command == "chat":
             if args.knowledge or args.model:
                 parser.error("chat uses the bundled pilot guides and local adapters")

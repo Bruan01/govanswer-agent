@@ -1,0 +1,43 @@
+﻿pair_id,matter,changed_facts,method,tp,fp,fn,precision,recall,f1,exact,gold_added,gold_removed,pred_added,pred_removed,note
+P-01,FS-001,application_actor,direct_all,0,0,2,0.0,0.0,0.0,False,"MAT-FS-001-07,MAT-FS-001-09",,,,本人办理 → 委托他人代办
+P-01,FS-001,application_actor,direct_necessary,0,0,2,0.0,0.0,0.0,False,"MAT-FS-001-07,MAT-FS-001-09",,,,本人办理 → 委托他人代办
+P-01,FS-001,application_actor,kg,2,0,0,1.0,1.0,1.0,True,"MAT-FS-001-07,MAT-FS-001-09",,"MAT-FS-001-07,MAT-FS-001-09",,本人办理 → 委托他人代办
+P-02,FS-001,has_termination_document,direct_all,0,0,2,0.0,0.0,0.0,False,MAT-FS-001-05,MAT-FS-001-04,,,能提供解除证明 → 无法提供
+P-02,FS-001,has_termination_document,direct_necessary,0,0,2,0.0,0.0,0.0,False,MAT-FS-001-05,MAT-FS-001-04,,,能提供解除证明 → 无法提供
+P-02,FS-001,has_termination_document,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-001-05,MAT-FS-001-04,MAT-FS-001-05,MAT-FS-001-04,能提供解除证明 → 无法提供
+P-03,FS-001,card_usable,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-06,,,,社保卡可用 → 不可用
+P-03,FS-001,card_usable,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-06,,,,社保卡可用 → 不可用
+P-03,FS-001,card_usable,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-001-06,,MAT-FS-001-06,,社保卡可用 → 不可用
+P-04,FS-001,insurance_type,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-03,,,,单位职工 → 灵活就业
+P-04,FS-001,insurance_type,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-03,,,,单位职工 → 灵活就业
+P-04,FS-001,insurance_type,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-001-03,,MAT-FS-001-03,,单位职工 → 灵活就业
+P-05,FS-002,birth_setting,direct_all,0,0,2,0.0,0.0,0.0,False,"MAT-FS-002-04,MAT-FS-002-05",,,,机构内出生 → 机构外出生
+P-05,FS-002,birth_setting,direct_necessary,0,0,2,0.0,0.0,0.0,False,"MAT-FS-002-04,MAT-FS-002-05",,,,机构内出生 → 机构外出生
+P-05,FS-002,birth_setting,kg,2,0,0,1.0,1.0,1.0,True,"MAT-FS-002-04,MAT-FS-002-05",,"MAT-FS-002-04,MAT-FS-002-05",,机构内出生 → 机构外出生
+P-06,FS-002,mother_info_verifiable,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-002-04,,,,母亲信息可核实 → 无法核实
+P-06,FS-002,mother_info_verifiable,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-002-04,,,,母亲信息可核实 → 无法核实
+P-06,FS-002,mother_info_verifiable,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-002-04,,MAT-FS-002-04,,母亲信息可核实 → 无法核实
+P-07,FS-004,age,direct_all,0,0,1,0.0,0.0,0.0,False,,MAT-FS-004-02,,,15 周岁 → 20 周岁
+P-07,FS-004,age,direct_necessary,0,0,1,0.0,0.0,0.0,False,,MAT-FS-004-02,,,15 周岁 → 20 周岁
+P-07,FS-004,age,kg,1,0,0,1.0,1.0,1.0,True,,MAT-FS-004-02,,MAT-FS-004-02,15 周岁 → 20 周岁
+P-08,FS-006,residence_card_reason,direct_all,0,0,2,0.0,0.0,0.0,False,"MAT-FS-006-04,MAT-FS-006-05",,,,证件丢失 → 居住地变更
+P-08,FS-006,residence_card_reason,direct_necessary,0,0,2,0.0,0.0,0.0,False,"MAT-FS-006-04,MAT-FS-006-05",,,,证件丢失 → 居住地变更
+P-08,FS-006,residence_card_reason,kg,2,0,0,1.0,1.0,1.0,True,"MAT-FS-006-04,MAT-FS-006-05",,"MAT-FS-006-04,MAT-FS-006-05",,证件丢失 → 居住地变更
+P-09,FS-008,cert_type,direct_all,0,0,2,0.0,0.0,0.0,False,MAT-FS-008-05,MAT-FS-008-04,,,补领结婚证 → 补领离婚证
+P-09,FS-008,cert_type,direct_necessary,0,0,2,0.0,0.0,0.0,False,MAT-FS-008-05,MAT-FS-008-04,,,补领结婚证 → 补领离婚证
+P-09,FS-008,cert_type,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-008-05,MAT-FS-008-04,MAT-FS-008-05,MAT-FS-008-04,补领结婚证 → 补领离婚证
+P-10,FS-009,event_date_period,direct_all,0,0,2,0.0,0.0,0.0,False,MAT-FS-009-01,MAT-FS-009-03,,,2026-01-01 后 → 之前
+P-10,FS-009,event_date_period,direct_necessary,0,0,2,0.0,0.0,0.0,False,MAT-FS-009-01,MAT-FS-009-03,,,2026-01-01 后 → 之前
+P-10,FS-009,event_date_period,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-009-01,MAT-FS-009-03,MAT-FS-009-01,MAT-FS-009-03,2026-01-01 后 → 之前
+P-11,FS-010,graduate_within_2_years,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-010-04,,,,非高校毕业生 → 毕业2年内高校毕业生
+P-11,FS-010,graduate_within_2_years,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-010-04,,,,非高校毕业生 → 毕业2年内高校毕业生
+P-11,FS-010,graduate_within_2_years,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-010-04,,MAT-FS-010-04,,非高校毕业生 → 毕业2年内高校毕业生
+P-12,FS-011,need_employment_certificate_book,direct_all,0,0,1,0.0,0.0,0.0,False,,MAT-FS-011-02,,,需打印证书 → 不需
+P-12,FS-011,need_employment_certificate_book,direct_necessary,0,0,1,0.0,0.0,0.0,False,,MAT-FS-011-02,,,需打印证书 → 不需
+P-12,FS-011,need_employment_certificate_book,kg,1,0,0,1.0,1.0,1.0,True,,MAT-FS-011-02,,MAT-FS-011-02,需打印证书 → 不需
+P-13,FS-012,has_stable_residence,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-012-03,,,,无稳定住所 → 有稳定住所
+P-13,FS-012,has_stable_residence,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-012-03,,,,无稳定住所 → 有稳定住所
+P-13,FS-012,has_stable_residence,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-012-03,,MAT-FS-012-03,,无稳定住所 → 有稳定住所
+P-14,FS-005,age,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-005-03,,,,20 周岁 → 15 周岁
+P-14,FS-005,age,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-005-03,,,,20 周岁 → 15 周岁
+P-14,FS-005,age,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-005-03,,MAT-FS-005-03,,20 周岁 → 15 周岁

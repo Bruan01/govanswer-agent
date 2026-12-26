@@ -1,0 +1,12 @@
+{
+  "involuntary_job_loss": true,
+  "insurance_months": 18,
+  "unemployment_registered": true,
+  "seeking_work": true,
+  "has_termination_document": true,
+  "card_usable": true,
+  "insurance_type": "employee",
+  "application_actor": "self",
+  "is_veteran": false,
+  "high_risk_situation": false
+}

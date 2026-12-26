@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>政务知识图谱 · 按事项分面</title>
+<style>
+  body { font-family: Microsoft YaHei, PingFang SC, SimHei, sans-serif; margin: 0; background: #f4f7fb; color: #17324d; }
+  header { padding: 18px 28px; background: #1f3a5f; color: #fff; }
+  header h1 { margin: 0 0 4px; font-size: 20px; }
+  header p { margin: 0; font-size: 12px; opacity: .85; }
+  main { padding: 18px 24px 36px; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  select { font-size: 14px; padding: 6px 10px; }
+  .hint { font-size: 12px; color: #5b6b7d; }
+  .card { background: #fff; border-radius: 10px; padding: 10px; box-shadow: 0 2px 10px rgba(20,40,70,.08); overflow: auto; }
+  .card img { max-width: 100%; height: auto; display: block; }
+  .legend { margin-top: 10px; font-size: 12px; color: #5b6b7d; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>政务知识图谱 · 按事项分面</h1>
+  <p>12 个事项 · 57 份材料 · 53 条条件/触发 · 51 个事实字段 · 204 条法律依据</p>
+</header>
+<main>
+  <div class="bar">
+    <label>选择事项：</label>
+    <select id="sel" onchange="document.getElementById('view').src=this.value"><option value="matter-FS-001.svg">FS-001 失业保险金申领（10 材料）</option><option value="matter-FS-002.svg">FS-002 《出生医学证明》签发（6 材料）</option><option value="matter-FS-003.svg">FS-003 社会保障卡补领、换领、换发（2 材料）</option><option value="matter-FS-004.svg">FS-004 申领居民身份证（4 材料）</option><option value="matter-FS-005.svg">FS-005 补领居民身份证（3 材料）</option><option value="matter-FS-006.svg">FS-006 港澳台居民居住证补（换）领（5 材料）</option><option value="matter-FS-007.svg">FS-007 《出生医学证明》补发（4 材料）</option><option value="matter-FS-008.svg">FS-008 内地居民补领婚姻登记证（5 材料）</option><option value="matter-FS-009.svg">FS-009 生育津贴支付（6 材料）</option><option value="matter-FS-010.svg">FS-010 灵活就业社保补贴申领（4 材料）</option><option value="matter-FS-011.svg">FS-011 就业登记（4 材料）</option><option value="matter-FS-012.svg">FS-012 市外迁入-稳定居住就业（4 材料）</option></select>
+    <span class="hint">图谱实体均带原文依据，完整数据见 <code>src/govanswer/data/kg/</code></span>
+  </div>
+  <div class="card"><img id="view" src="matter-FS-001.svg" alt="matter graph"></div>
+  <div class="legend">
+    每张图内已有图例与布局说明；完整名称/字段可在图上悬停查看。PNG 版本在 <code>viz/png/</code>。
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,15 @@
+﻿pair_id,matter,before,after,changed_facts,note
+,FS-001,FS-001-A,FS-001-B,application_actor,本人办理 → 委托他人代办
+,FS-001,FS-001-A,FS-001-D,has_termination_document,能提供解除证明 → 无法提供
+,FS-001,FS-001-A,FS-001-E,card_usable,社保卡可用 → 不可用
+,FS-001,FS-001-A,FS-001-C,insurance_type,单位职工 → 灵活就业
+,FS-002,FS-002-H,FS-002-I,birth_setting,机构内出生 → 机构外出生
+,FS-002,FS-002-H2,FS-002-J,mother_info_verifiable,母亲信息可核实 → 无法核实
+,FS-004,FS-004-L,FS-004-M,age,15 周岁 → 20 周岁
+,FS-006,FS-006-N,FS-006-O,residence_card_reason,证件丢失 → 居住地变更
+,FS-008,FS-008-P,FS-008-Q,cert_type,补领结婚证 → 补领离婚证
+,FS-009,FS-009-R,FS-009-S2,event_date_period,2026-01-01 后 → 之前
+,FS-010,FS-010-T,FS-010-T3,graduate_within_2_years,非高校毕业生 → 毕业2年内高校毕业生
+,FS-011,FS-011-W,FS-011-W2,need_employment_certificate_book,需打印证书 → 不需
+,FS-012,FS-012-Y,FS-012-Y3,has_stable_residence,无稳定住所 → 有稳定住所
+,FS-005,FS-005-AC,FS-005-AD,age,20 周岁 → 15 周岁

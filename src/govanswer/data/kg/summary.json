@@ -1,0 +1,113 @@
+{
+  "guides": 12,
+  "entity_count": 385,
+  "relation_count": 425,
+  "by_entity_type": {
+    "Fact": 51,
+    "Matter": 12,
+    "Department": 5,
+    "Channel": 3,
+    "Material": 57,
+    "Condition": 53,
+    "LegalBasis": 204
+  },
+  "by_relation_type": {
+    "HANDLED_BY": 12,
+    "AVAILABLE_VIA": 26,
+    "REQUIRES_MATERIAL": 57,
+    "REQUIRES_CONDITION": 27,
+    "USES_FACT": 73,
+    "TRIGGERS_MATERIAL": 26,
+    "HAS_LEGAL_BASIS": 204
+  },
+  "per_matter": {
+    "FS-001": {
+      "matter_id": "M-FS-001",
+      "materials": 10,
+      "conditions": 3,
+      "triggers": 7
+    },
+    "FS-002": {
+      "matter_id": "M-FS-002",
+      "materials": 6,
+      "conditions": 2,
+      "triggers": 4
+    },
+    "FS-003": {
+      "matter_id": "M-FS-003",
+      "materials": 2,
+      "conditions": 1,
+      "triggers": 0
+    },
+    "FS-004": {
+      "matter_id": "M-FS-004",
+      "materials": 4,
+      "conditions": 2,
+      "triggers": 1
+    },
+    "FS-005": {
+      "matter_id": "M-FS-005",
+      "materials": 3,
+      "conditions": 2,
+      "triggers": 1
+    },
+    "FS-006": {
+      "matter_id": "M-FS-006",
+      "materials": 5,
+      "conditions": 2,
+      "triggers": 2
+    },
+    "FS-007": {
+      "matter_id": "M-FS-007",
+      "materials": 4,
+      "conditions": 1,
+      "triggers": 0
+    },
+    "FS-008": {
+      "matter_id": "M-FS-008",
+      "materials": 5,
+      "conditions": 5,
+      "triggers": 2
+    },
+    "FS-009": {
+      "matter_id": "M-FS-009",
+      "materials": 6,
+      "conditions": 1,
+      "triggers": 4
+    },
+    "FS-010": {
+      "matter_id": "M-FS-010",
+      "materials": 4,
+      "conditions": 3,
+      "triggers": 2
+    },
+    "FS-011": {
+      "matter_id": "M-FS-011",
+      "materials": 4,
+      "conditions": 2,
+      "triggers": 2
+    },
+    "FS-012": {
+      "matter_id": "M-FS-012",
+      "materials": 4,
+      "conditions": 3,
+      "triggers": 1
+    }
+  },
+  "source_guides": [
+    "FS-001",
+    "FS-002",
+    "FS-003",
+    "FS-004",
+    "FS-005",
+    "FS-006",
+    "FS-007",
+    "FS-008",
+    "FS-009",
+    "FS-010",
+    "FS-011",
+    "FS-012"
+  ],
+  "out_dir": "E:\\Python_Code\\govanswer-agent\\src\\govanswer\\data\\kg",
+  "source_dir": "E:\\Python_Code\\govanswer-agent\\src\\govanswer\\data\\kg\\source"
+}

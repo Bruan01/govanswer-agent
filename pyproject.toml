@@ -20,5 +20,5 @@ govanswer = "govanswer.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-govanswer = ["data/*.jsonl"]
+govanswer = ["data/*.jsonl", "data/kg/*.jsonl", "data/kg/*.json", "data/kg/source/*.json"]
 
