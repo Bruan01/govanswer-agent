@@ -1,0 +1,902 @@
+[
+  {
+    "id": "Q-001",
+    "query": "最近被公司裁了，失业险交了两年，已办失业登记也在找工作，能领失业金不？",
+    "gold_doc": "FS-001",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-002",
+    "query": "我是自己主动辞职的，社保交了三年，还能申领失业补助吗？",
+    "gold_doc": "FS-001",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-003",
+    "query": "原单位不给我开解除劳动关系证明，领失业金这一项怎么办？",
+    "gold_doc": "FS-001",
+    "gold_ranges": [
+      [
+        43,
+        53
+      ]
+    ],
+    "expected_goal": "proof",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 43-53）"
+  },
+  {
+    "id": "Q-004",
+    "query": "我灵活就业交的失业险，现在想申领失业金要准备哪些材料？",
+    "gold_doc": "FS-001",
+    "gold_ranges": [
+      [
+        21,
+        86
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-86）"
+  },
+  {
+    "id": "Q-005",
+    "query": "失业保险金能直接手机上网上办吗，还是必须跑窗口？",
+    "gold_doc": "FS-001",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-006",
+    "query": "新生儿首次签发出生医学证明要哪些材料？",
+    "gold_doc": "FS-002",
+    "gold_ranges": [
+      [
+        21,
+        57
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-57）"
+  },
+  {
+    "id": "Q-007",
+    "query": "娃刚在三水有资质的助产医院生下来，我是妈妈自己去第一次开出生证，父母信息都有，带啥？",
+    "gold_doc": "FS-002",
+    "gold_ranges": [
+      [
+        21,
+        57
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-57）"
+  },
+  {
+    "id": "Q-008",
+    "query": "宝宝是在家里出生的，以前没开过出生证明，打算落户广东三水，能不能办？",
+    "gold_doc": "FS-002",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-009",
+    "query": "我是孩子爸爸，娃在三水医院出生第一次办出生证，医院说母亲信息没法核实，要做亲子鉴定吗？",
+    "gold_doc": "FS-002",
+    "gold_ranges": [
+      [
+        41,
+        45
+      ]
+    ],
+    "expected_goal": "paternity",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 41-45）"
+  },
+  {
+    "id": "Q-010",
+    "query": "第一次给新生儿办出生证明可以网上办理吗？",
+    "gold_doc": "FS-002",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-011",
+    "query": "我妈的社保卡弄丢了，我能帮她重新办一张吗？",
+    "gold_doc": "FS-003",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-012",
+    "query": "社保卡芯片消磁刷不出来了，去换新卡要带什么材料？",
+    "gold_doc": "FS-003",
+    "gold_ranges": [
+      [
+        21,
+        32
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-32）"
+  },
+  {
+    "id": "Q-013",
+    "query": "三代社保卡到期了想换发一张，怎么在网上办？",
+    "gold_doc": "FS-003",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-014",
+    "query": "我是外地户口在三水打工的，社保卡掉了能在三水补办吗？",
+    "gold_doc": "FS-003",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-015",
+    "query": "社保卡坏了去换领要准备啥证件？",
+    "gold_doc": "FS-003",
+    "gold_ranges": [
+      [
+        21,
+        32
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-32）"
+  },
+  {
+    "id": "Q-016",
+    "query": "小孩刚满16岁，第一次办身份证要准备什么材料？",
+    "gold_doc": "FS-004",
+    "gold_ranges": [
+      [
+        22,
+        47
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-47）"
+  },
+  {
+    "id": "Q-017",
+    "query": "我孩子才10岁，还没办过身份证，大人陪着去首次申领要带啥？",
+    "gold_doc": "FS-004",
+    "gold_ranges": [
+      [
+        22,
+        47
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-47）"
+  },
+  {
+    "id": "Q-018",
+    "query": "外地户口在三水读书，第一次申领居民身份证能异地办理吗？",
+    "gold_doc": "FS-004",
+    "gold_ranges": [
+      [
+        17,
+        20
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-20）"
+  },
+  {
+    "id": "Q-019",
+    "query": "以前从来没办过身份证，在三水首申需要带户口本和照片回执吗？",
+    "gold_doc": "FS-004",
+    "gold_ranges": [
+      [
+        22,
+        47
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-47）"
+  },
+  {
+    "id": "Q-020",
+    "query": "给小学生第一次办身份证，能网上办还是必须去派出所？",
+    "gold_doc": "FS-004",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-021",
+    "query": "身份证和钱包一起丢了，在三水补办身份证要带什么材料？",
+    "gold_doc": "FS-005",
+    "gold_ranges": [
+      [
+        22,
+        42
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-42）"
+  },
+  {
+    "id": "Q-022",
+    "query": "居民身份证摔裂了消磁了，补领新证要准备哪些东西？",
+    "gold_doc": "FS-005",
+    "gold_ranges": [
+      [
+        22,
+        42
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-42）"
+  },
+  {
+    "id": "Q-023",
+    "query": "12岁小孩的身份证弄丢了，家长带着去补办要带什么？",
+    "gold_doc": "FS-005",
+    "gold_ranges": [
+      [
+        22,
+        42
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-42）"
+  },
+  {
+    "id": "Q-024",
+    "query": "我是外省户籍在三水工作，身份证掉了能在这边直接补领吗？",
+    "gold_doc": "FS-005",
+    "gold_ranges": [
+      [
+        17,
+        20
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-20）"
+  },
+  {
+    "id": "Q-025",
+    "query": "身份证不见了补领能不能手机线上办？",
+    "gold_doc": "FS-005",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-026",
+    "query": "香港人的居住证丢了，在三水补领要带什么材料？",
+    "gold_doc": "FS-006",
+    "gold_ranges": [
+      [
+        22,
+        56
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-56）"
+  },
+  {
+    "id": "Q-027",
+    "query": "台湾居民居住证快到期了，换领新证需要交回旧证吗，要准备什么？",
+    "gold_doc": "FS-006",
+    "gold_ranges": [
+      [
+        22,
+        56
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 22-56）"
+  },
+  {
+    "id": "Q-028",
+    "query": "澳门居民居住证上的住址变了，换领要带地址变更证明吗？",
+    "gold_doc": "FS-006",
+    "gold_ranges": [
+      [
+        53,
+        56
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 53-56）"
+  },
+  {
+    "id": "Q-029",
+    "query": "港澳台居住证磨损看不清字了，能在三水申请换领吗？",
+    "gold_doc": "FS-006",
+    "gold_ranges": [
+      [
+        17,
+        20
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-20）"
+  },
+  {
+    "id": "Q-030",
+    "query": "港澳台居民补换居住证可以网上办吗？",
+    "gold_doc": "FS-006",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-031",
+    "query": "孩子的出生证明找不到了，补发要准备什么材料？",
+    "gold_doc": "FS-007",
+    "gold_ranges": [
+      [
+        21,
+        46
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-46）"
+  },
+  {
+    "id": "Q-032",
+    "query": "出生医学证明弄丢了，原签发登记表也没有，拿分娩病历复印件能补办吗？",
+    "gold_doc": "FS-007",
+    "gold_ranges": [
+      [
+        35,
+        41
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 35-41）"
+  },
+  {
+    "id": "Q-033",
+    "query": "宝宝以前开过出生证但遗失了，要去哪里申请补发？",
+    "gold_doc": "FS-007",
+    "gold_ranges": [
+      [
+        90,
+        95
+      ]
+    ],
+    "expected_goal": "location",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=location 定位到办理地点与时间整节（行 90-95）"
+  },
+  {
+    "id": "Q-034",
+    "query": "老大的出生证被水泡坏丢了，补发出生医学证明能线上办理吗？",
+    "gold_doc": "FS-007",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-035",
+    "query": "遗失补发出生医学证明需要写书面申请吗？",
+    "gold_doc": "FS-007",
+    "gold_ranges": [
+      [
+        43,
+        46
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 43-46）"
+  },
+  {
+    "id": "Q-036",
+    "query": "结婚证搬家弄丢了，补领结婚证需要准备什么材料？",
+    "gold_doc": "FS-008",
+    "gold_ranges": [
+      [
+        25,
+        60
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 25-60）"
+  },
+  {
+    "id": "Q-037",
+    "query": "离婚证找不到了，补办离婚证要带什么照片和证件？",
+    "gold_doc": "FS-008",
+    "gold_ranges": [
+      [
+        25,
+        60
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 25-60）"
+  },
+  {
+    "id": "Q-038",
+    "query": "补领结婚证必须夫妻俩一起去吗，能不能只去一个人？",
+    "gold_doc": "FS-008",
+    "gold_ranges": [
+      [
+        17,
+        23
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-23）"
+  },
+  {
+    "id": "Q-039",
+    "query": "结婚证被撕破损毁了，在三水补领婚姻登记证去哪办？",
+    "gold_doc": "FS-008",
+    "gold_ranges": [
+      [
+        104,
+        114
+      ]
+    ],
+    "expected_goal": "location",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=location 定位到办理地点与时间整节（行 104-114）"
+  },
+  {
+    "id": "Q-040",
+    "query": "内地居民补领结婚证能不能网上直接办？",
+    "gold_doc": "FS-008",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-041",
+    "query": "我是2025年12月生完孩子的，申领生育津贴要带什么材料？",
+    "gold_doc": "FS-009",
+    "gold_ranges": [
+      [
+        21,
+        64
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-64）"
+  },
+  {
+    "id": "Q-042",
+    "query": "2026年2月刚分娩，生完娃报销生育津贴需要准备哪些表？",
+    "gold_doc": "FS-009",
+    "gold_ranges": [
+      [
+        21,
+        64
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-64）"
+  },
+  {
+    "id": "Q-043",
+    "query": "我老婆生完小孩，单位派人代办生育津贴要授权委托书吗？",
+    "gold_doc": "FS-009",
+    "gold_ranges": [
+      [
+        21,
+        64
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-64）"
+  },
+  {
+    "id": "Q-044",
+    "query": "产假期间换了工作单位，原单位注销了，还能领生育津贴吗？",
+    "gold_doc": "FS-009",
+    "gold_ranges": [
+      [
+        59,
+        64
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 59-64）"
+  },
+  {
+    "id": "Q-045",
+    "query": "生育津贴支付可以直接网上申请吗？",
+    "gold_doc": "FS-009",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-046",
+    "query": "我刚毕业一年自己交社保，能申领灵活就业社保补贴吗？",
+    "gold_doc": "FS-010",
+    "gold_ranges": [
+      [
+        17,
+        19
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-19）"
+  },
+  {
+    "id": "Q-047",
+    "query": "就业困难人员自己买社保，申请灵活就业社保补贴要准备什么材料？",
+    "gold_doc": "FS-010",
+    "gold_ranges": [
+      [
+        21,
+        43
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 21-43）"
+  },
+  {
+    "id": "Q-048",
+    "query": "应届高校毕业生办灵活就业社保补贴，要交毕业证吗？",
+    "gold_doc": "FS-010",
+    "gold_ranges": [
+      [
+        40,
+        43
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 40-43）"
+  },
+  {
+    "id": "Q-049",
+    "query": "我在外市认定的就业困难人员，在三水领灵活就业补贴还要带就业创业证吗？",
+    "gold_doc": "FS-010",
+    "gold_ranges": [
+      [
+        34,
+        38
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 34-38）"
+  },
+  {
+    "id": "Q-050",
+    "query": "灵活就业社保补贴能网上申领吗？",
+    "gold_doc": "FS-010",
+    "gold_ranges": [
+      [
+        9,
+        9
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 9-9）"
+  },
+  {
+    "id": "Q-051",
+    "query": "我自己开店自主创业，没签劳动合同，怎么以个人身份办就业登记？",
+    "gold_doc": "FS-011",
+    "gold_ranges": [
+      [
+        19,
+        21
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 19-21）"
+  },
+  {
+    "id": "Q-052",
+    "query": "做自由职业灵活就业，办个人就业登记要带什么材料？",
+    "gold_doc": "FS-011",
+    "gold_ranges": [
+      [
+        23,
+        45
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 23-45）"
+  },
+  {
+    "id": "Q-053",
+    "query": "个人就业登记的时候想打印就业创业证，需要带2寸彩照吗？",
+    "gold_doc": "FS-011",
+    "gold_ranges": [
+      [
+        30,
+        33
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按问题焦点定位到具体材料小节（行 30-33）"
+  },
+  {
+    "id": "Q-054",
+    "query": "现在还在公司上班签着劳动合同，能按个人就业登记来办吗？",
+    "gold_doc": "FS-011",
+    "gold_ranges": [
+      [
+        19,
+        21
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 19-21）"
+  },
+  {
+    "id": "Q-055",
+    "query": "个人就业登记可以手机网上办吗？",
+    "gold_doc": "FS-011",
+    "gold_ranges": [
+      [
+        11,
+        11
+      ]
+    ],
+    "expected_goal": "method",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=method 定位到基础信息中的办理形式（行 11-11）"
+  },
+  {
+    "id": "Q-056",
+    "query": "我在三水买了商品房有房产证，外地户口迁入佛山能带上老婆孩子随迁吗？",
+    "gold_doc": "FS-012",
+    "gold_ranges": [
+      [
+        17,
+        21
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-21）"
+  },
+  {
+    "id": "Q-057",
+    "query": "没买房在佛山租房，社保连续交满3年了，市外迁入落户要准备什么材料？",
+    "gold_doc": "FS-012",
+    "gold_ranges": [
+      [
+        23,
+        46
+      ]
+    ],
+    "expected_goal": "materials",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=materials 定位到申请材料整节（行 23-46）"
+  },
+  {
+    "id": "Q-058",
+    "query": "在高明区办了居住登记住满半年，租房的能直接申请市外迁入高明吗？",
+    "gold_doc": "FS-012",
+    "gold_ranges": [
+      [
+        17,
+        21
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "dev",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-21）"
+  },
+  {
+    "id": "Q-059",
+    "query": "我在三水租房住了半年多，能按高明区那个住满半年政策在三水入户吗？",
+    "gold_doc": "FS-012",
+    "gold_ranges": [
+      [
+        17,
+        21
+      ]
+    ],
+    "expected_goal": "eligibility",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=eligibility 定位到受理条件整节（行 17-21）"
+  },
+  {
+    "id": "Q-060",
+    "query": "外地户口稳定就业迁入三水，去哪里办户政入户手续？",
+    "gold_doc": "FS-012",
+    "gold_ranges": [
+      [
+        90,
+        125
+      ]
+    ],
+    "expected_goal": "location",
+    "split": "eval",
+    "source": "王毅 data/foshan-week1/citizen_queries.jsonl",
+    "reason": "按 expected_goal=location 定位到办理地点与时间整节（行 90-125）"
+  }
+]
