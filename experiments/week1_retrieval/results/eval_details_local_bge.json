@@ -1,0 +1,2214 @@
+{
+  "summary": [
+    {
+      "combo": "fixed+bm25",
+      "split": "fixed",
+      "method": "bm25",
+      "n": 12,
+      "top1_hits": 8,
+      "top3_hits": 11,
+      "top1_rate": 0.6667,
+      "top3_rate": 0.9167
+    },
+    {
+      "combo": "fixed+vector",
+      "split": "fixed",
+      "method": "vector",
+      "n": 12,
+      "top1_hits": 8,
+      "top3_hits": 11,
+      "top1_rate": 0.6667,
+      "top3_rate": 0.9167
+    },
+    {
+      "combo": "struct+bm25",
+      "split": "struct",
+      "method": "bm25",
+      "n": 12,
+      "top1_hits": 7,
+      "top3_hits": 11,
+      "top1_rate": 0.5833,
+      "top3_rate": 0.9167
+    },
+    {
+      "combo": "struct+vector",
+      "split": "struct",
+      "method": "vector",
+      "n": 12,
+      "top1_hits": 10,
+      "top3_hits": 12,
+      "top1_rate": 0.8333,
+      "top3_rate": 1.0
+    }
+  ],
+  "details": {
+    "fixed+bm25": [
+      {
+        "id": "Q-001",
+        "query": "失业了，失业保险金申领要满足什么条件？",
+        "gold_doc": "FS-001",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              26
+            ],
+            "score": 26.9895,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "6. 申请人银行存折、借记卡、劳动关系证明资料",
+            "lines": [
+              60,
+              84
+            ],
+            "score": 22.4261,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "",
+            "lines": [
+              21,
+              45
+            ],
+            "score": 22.2997,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-002",
+        "query": "失业保险金可以让别人代办吗？要什么材料？",
+        "gold_doc": "FS-001",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              26
+            ],
+            "score": 19.9182,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "6. 申请人银行存折、借记卡、劳动关系证明资料",
+            "lines": [
+              60,
+              84
+            ],
+            "score": 18.4663,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "",
+            "lines": [
+              21,
+              45
+            ],
+            "score": 15.184,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-003",
+        "query": "新生儿首次签发出生医学证明要哪些材料？",
+        "gold_doc": "FS-002",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              30,
+              41
+            ],
+            "score": 40.7711,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              33
+            ],
+            "score": 37.5202,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              35
+            ],
+            "score": 33.0679,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-004",
+        "query": "出生医学证明丢了怎么补办？",
+        "gold_doc": "FS-007",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              35
+            ],
+            "score": 21.2713,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              30,
+              41
+            ],
+            "score": 17.052,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              33
+            ],
+            "score": 15.1047,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-005",
+        "query": "小孩在助产机构外出生，办出生医学证明要亲子鉴定吗？",
+        "gold_doc": "FS-002",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              33
+            ],
+            "score": 47.1825,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 43.4366,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              45,
+              66
+            ],
+            "score": 35.34,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-006",
+        "query": "补领居民身份证要带什么材料？",
+        "gold_doc": "FS-005",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-005",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              33
+            ],
+            "score": 15.6803,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 13.1465,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-004",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              26
+            ],
+            "score": 12.2249,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-007",
+        "query": "第一次办身份证需要哪些材料？",
+        "gold_doc": "FS-004",
+        "top1_hit": false,
+        "top3_hit": false,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-005",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              51,
+              59
+            ],
+            "score": 7.4369,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-004",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              56,
+              63
+            ],
+            "score": 7.4259,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-004",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              53,
+              56
+            ],
+            "score": 5.9412,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-008",
+        "query": "生育津贴支付要符合什么条件？",
+        "gold_doc": "FS-009",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-009",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              28
+            ],
+            "score": 18.403,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "5. 《授权委托书》/《佛山市生育津贴申领知情同意书》/用人单位情况说明",
+            "lines": [
+              57,
+              64
+            ],
+            "score": 15.7622,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "6. 原单位已注销的证明材料",
+            "lines": [
+              64,
+              64
+            ],
+            "score": 15.2732,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-009",
+        "query": "灵活就业社保补贴哪些人可以申请？",
+        "gold_doc": "FS-010",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-010",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              29
+            ],
+            "score": 32.1841,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-010",
+            "section": "办理地点与时间",
+            "subsection": "佛山市三水区人力资源和社会保障局培训就业股股室",
+            "lines": [
+              68,
+              70
+            ],
+            "score": 28.3519,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-010",
+            "section": "办理流程",
+            "subsection": "受理",
+            "lines": [
+              51,
+              69
+            ],
+            "score": 19.4378,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-010",
+        "query": "市外迁入稳定居住就业的入户条件是什么？",
+        "gold_doc": "FS-012",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-012",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              20
+            ],
+            "score": 29.9162,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-012",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              20,
+              28
+            ],
+            "score": 25.1332,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-012",
+            "section": "办理地点与时间",
+            "subsection": "芦苞派出所一门式户政综合服务大厅",
+            "lines": [
+              120,
+              125
+            ],
+            "score": 21.3133,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-011",
+        "query": "补领结婚证需要哪些材料？",
+        "gold_doc": "FS-008",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-008",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              23,
+              47
+            ],
+            "score": 14.5352,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              23
+            ],
+            "score": 14.1442,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "3. 婚姻登记记录证明/加盖印章的婚姻登记档案",
+            "lines": [
+              43,
+              53
+            ],
+            "score": 12.5099,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-012",
+        "query": "港澳台居民居住证丢了怎么补领？",
+        "gold_doc": "FS-006",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-006",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              30
+            ],
+            "score": 29.3737,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "2. 港澳台居民来往内地通行证",
+            "lines": [
+              37,
+              56
+            ],
+            "score": 24.3856,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "1. 证件受理登记表",
+            "lines": [
+              25,
+              40
+            ],
+            "score": 22.3823,
+            "hit": false
+          }
+        ]
+      }
+    ],
+    "fixed+vector": [
+      {
+        "id": "Q-001",
+        "query": "失业了，失业保险金申领要满足什么条件？",
+        "gold_doc": "FS-001",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "",
+            "lines": [
+              21,
+              45
+            ],
+            "score": 0.7948,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              26
+            ],
+            "score": 0.776,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "3. 灵活就业人员失业保险待遇申请表",
+            "lines": [
+              41,
+              56
+            ],
+            "score": 0.7752,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-002",
+        "query": "失业保险金可以让别人代办吗？要什么材料？",
+        "gold_doc": "FS-001",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "3. 灵活就业人员失业保险待遇申请表",
+            "lines": [
+              41,
+              56
+            ],
+            "score": 0.7147,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "6. 申请人银行存折、借记卡、劳动关系证明资料",
+            "lines": [
+              60,
+              84
+            ],
+            "score": 0.7117,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "10. 退役军人退出现役证书、军人服现役年限视同失业保险缴费年限证明、户口本等材料",
+            "lines": [
+              82,
+              95
+            ],
+            "score": 0.6952,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-003",
+        "query": "新生儿首次签发出生医学证明要哪些材料？",
+        "gold_doc": "FS-002",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 0.8504,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              30,
+              41
+            ],
+            "score": 0.8252,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              45,
+              66
+            ],
+            "score": 0.7924,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-004",
+        "query": "出生医学证明丢了怎么补办？",
+        "gold_doc": "FS-007",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              30,
+              41
+            ],
+            "score": 0.7569,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              35
+            ],
+            "score": 0.7357,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "3. 原签发出生医学证明所依据的出生医学证明首次签发登记表，没有的应提交接生记录、住院分娩病历复印件等证明材料（上述证明材料需加盖原签发机构管理部门印章）",
+            "lines": [
+              40,
+              55
+            ],
+            "score": 0.7341,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-005",
+        "query": "小孩在助产机构外出生，办出生医学证明要亲子鉴定吗？",
+        "gold_doc": "FS-002",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 0.7583,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              45,
+              66
+            ],
+            "score": 0.7563,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              30,
+              41
+            ],
+            "score": 0.6723,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-006",
+        "query": "补领居民身份证要带什么材料？",
+        "gold_doc": "FS-005",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 0.7412,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              23,
+              47
+            ],
+            "score": 0.7029,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-005",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              48,
+              51
+            ],
+            "score": 0.6984,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-007",
+        "query": "第一次办身份证需要哪些材料？",
+        "gold_doc": "FS-004",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-004",
+            "section": "申请材料",
+            "subsection": "2. 未满16周岁由监护人携同前往申领的，提供监护人的居住信息、居民身份证、居民户口簿及亲属关系证明材料（如户口簿、出生证等）。",
+            "lines": [
+              34,
+              55
+            ],
+            "score": 0.6664,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              28,
+              50
+            ],
+            "score": 0.6628,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-004",
+            "section": "申请材料",
+            "subsection": "",
+            "lines": [
+              22,
+              39
+            ],
+            "score": 0.6562,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-008",
+        "query": "生育津贴支付要符合什么条件？",
+        "gold_doc": "FS-009",
+        "top1_hit": false,
+        "top3_hit": false,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-009",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              73,
+              80
+            ],
+            "score": 0.7962,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "1. 信息采集表",
+            "lines": [
+              28,
+              35
+            ],
+            "score": 0.796,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "3. 《佛山市生育保险信息采集表》",
+            "lines": [
+              43,
+              52
+            ],
+            "score": 0.7754,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-009",
+        "query": "灵活就业社保补贴哪些人可以申请？",
+        "gold_doc": "FS-010",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-010",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              29
+            ],
+            "score": 0.787,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-010",
+            "section": "申请材料",
+            "subsection": "4. 毕业证书（以毕业2年内高校毕业生身份申请时提供）；人社部门认为需要补充的其他佐证资料",
+            "lines": [
+              40,
+              56
+            ],
+            "score": 0.7469,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-010",
+            "section": "申请材料",
+            "subsection": "2. 符合条件人员基本身份类证明（身份证、港澳居民居住证、港澳居民来往内地通行证，择其一提供）",
+            "lines": [
+              28,
+              42
+            ],
+            "score": 0.7312,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-010",
+        "query": "市外迁入稳定居住就业的入户条件是什么？",
+        "gold_doc": "FS-012",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-012",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              20,
+              28
+            ],
+            "score": 0.7869,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-012",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              21,
+              39
+            ],
+            "score": 0.7318,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-012",
+            "section": "申请材料",
+            "subsection": "3. 最近连续3年以上且申请时正在参保的佛山市社会保障参保缴费记录，或连续3年以上且申请时正在我市经营的工商营业执照和工商部门的机读证明（在我市经营不同的公司、企业、个体商户，经商时间可累计。）",
+            "lines": [
+              36,
+              54
+            ],
+            "score": 0.727,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-011",
+        "query": "补领结婚证需要哪些材料？",
+        "gold_doc": "FS-008",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-008",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              23,
+              47
+            ],
+            "score": 0.7889,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "4. 双人合影照片（补领结婚证）",
+            "lines": [
+              51,
+              60
+            ],
+            "score": 0.759,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "3. 婚姻登记记录证明/加盖印章的婚姻登记档案",
+            "lines": [
+              43,
+              53
+            ],
+            "score": 0.7521,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-012",
+        "query": "港澳台居民居住证丢了怎么补领？",
+        "gold_doc": "FS-006",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-006",
+            "section": "",
+            "subsection": "",
+            "lines": [
+              1,
+              30
+            ],
+            "score": 0.7784,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "5. 对于地址变更换领的，提供地址变更的证明材料",
+            "lines": [
+              53,
+              65
+            ],
+            "score": 0.7542,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "1. 证件受理登记表",
+            "lines": [
+              25,
+              40
+            ],
+            "score": 0.7516,
+            "hit": false
+          }
+        ]
+      }
+    ],
+    "struct+bm25": [
+      {
+        "id": "Q-001",
+        "query": "失业了，失业保险金申领要满足什么条件？",
+        "gold_doc": "FS-001",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 24.4636,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "7. 个人委托书",
+            "lines": [
+              63,
+              66
+            ],
+            "score": 21.874,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "1. 失业保险待遇申请表",
+            "lines": [
+              24,
+              27
+            ],
+            "score": 21.6489,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-002",
+        "query": "失业保险金可以让别人代办吗？要什么材料？",
+        "gold_doc": "FS-001",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "9. 代办人身份证明、被委托人承诺书",
+            "lines": [
+              75,
+              80
+            ],
+            "score": 18.0011,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 17.5594,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "1. 失业保险待遇申请表",
+            "lines": [
+              24,
+              27
+            ],
+            "score": 15.1448,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-003",
+        "query": "新生儿首次签发出生医学证明要哪些材料？",
+        "gold_doc": "FS-002",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "3. 原签发出生医学证明所依据的出生医学证明首次签发登记表，没有的应提交接生记录、住院分娩病历复印件等证明材料（上述证明材料需加盖原签发机构管理部门印章）",
+            "lines": [
+              36,
+              41
+            ],
+            "score": 38.8157,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "1. 出生医学证明首次签发申请表",
+            "lines": [
+              24,
+              26
+            ],
+            "score": 34.1342,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 30.9878,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-004",
+        "query": "出生医学证明丢了怎么补办？",
+        "gold_doc": "FS-007",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 22.944,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "4. 出生医学证明补发书面申请",
+            "lines": [
+              44,
+              46
+            ],
+            "score": 16.2426,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "1. 出生医学证明首次签发申请表",
+            "lines": [
+              24,
+              26
+            ],
+            "score": 15.9342,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-005",
+        "query": "小孩在助产机构外出生，办出生医学证明要亲子鉴定吗？",
+        "gold_doc": "FS-002",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              42,
+              45
+            ],
+            "score": 56.0699,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 52.3359,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 33.0449,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-006",
+        "query": "补领居民身份证要带什么材料？",
+        "gold_doc": "FS-005",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              25,
+              29
+            ],
+            "score": 15.4893,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证数字相片采集检测回执",
+            "lines": [
+              32,
+              35
+            ],
+            "score": 14.5211,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-005",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              20
+            ],
+            "score": 14.088,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-007",
+        "query": "第一次办身份证需要哪些材料？",
+        "gold_doc": "FS-004",
+        "top1_hit": false,
+        "top3_hit": false,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-004",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              52,
+              56
+            ],
+            "score": 7.5523,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-005",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              47,
+              51
+            ],
+            "score": 7.5523,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              25,
+              29
+            ],
+            "score": 6.8898,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-008",
+        "query": "生育津贴支付要符合什么条件？",
+        "gold_doc": "FS-009",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-009",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 23.2202,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "1. 信息采集表",
+            "lines": [
+              24,
+              28
+            ],
+            "score": 15.2456,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-009",
+            "section": "办理流程",
+            "subsection": "制证",
+            "lines": [
+              97,
+              100
+            ],
+            "score": 14.4919,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-009",
+        "query": "灵活就业社保补贴哪些人可以申请？",
+        "gold_doc": "FS-010",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-010",
+            "section": "申请材料",
+            "subsection": "1. 灵活就业社保补贴申请表",
+            "lines": [
+              24,
+              26
+            ],
+            "score": 33.1799,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-010",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 24.9128,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-010",
+            "section": "办理流程",
+            "subsection": "决定",
+            "lines": [
+              60,
+              63
+            ],
+            "score": 23.5345,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-010",
+        "query": "市外迁入稳定居住就业的入户条件是什么？",
+        "gold_doc": "FS-012",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-012",
+            "section": "申请材料",
+            "subsection": "1. 入户申请审批表",
+            "lines": [
+              26,
+              28
+            ],
+            "score": 29.2616,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-012",
+            "section": "办理流程",
+            "subsection": "制证",
+            "lines": [
+              79,
+              82
+            ],
+            "score": 22.0976,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-012",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              21
+            ],
+            "score": 21.3139,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-011",
+        "query": "补领结婚证需要哪些材料？",
+        "gold_doc": "FS-008",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-008",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              23
+            ],
+            "score": 14.8399,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "办理流程",
+            "subsection": "送达",
+            "lines": [
+              99,
+              102
+            ],
+            "score": 13.0156,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "4. 双人合影照片（补领结婚证）",
+            "lines": [
+              46,
+              51
+            ],
+            "score": 11.6566,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-012",
+        "query": "港澳台居民居住证丢了怎么补领？",
+        "gold_doc": "FS-006",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-006",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              20
+            ],
+            "score": 29.6173,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "3. 近期港澳台居民居住证数字相片采集回执",
+            "lines": [
+              40,
+              44
+            ],
+            "score": 24.5247,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "4. 港澳居民居住证",
+            "lines": [
+              47,
+              51
+            ],
+            "score": 22.1104,
+            "hit": false
+          }
+        ]
+      }
+    ],
+    "struct+vector": [
+      {
+        "id": "Q-001",
+        "query": "失业了，失业保险金申领要满足什么条件？",
+        "gold_doc": "FS-001",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 0.8476,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "办理流程",
+            "subsection": "受理",
+            "lines": [
+              98,
+              102
+            ],
+            "score": 0.7983,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "3. 灵活就业人员失业保险待遇申请表",
+            "lines": [
+              37,
+              41
+            ],
+            "score": 0.7975,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-002",
+        "query": "失业保险金可以让别人代办吗？要什么材料？",
+        "gold_doc": "FS-001",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "9. 代办人身份证明、被委托人承诺书",
+            "lines": [
+              75,
+              80
+            ],
+            "score": 0.7547,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "7. 个人委托书",
+            "lines": [
+              63,
+              66
+            ],
+            "score": 0.7325,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-001",
+            "section": "申请材料",
+            "subsection": "4. 解除或终止劳动关系证明材料",
+            "lines": [
+              44,
+              47
+            ],
+            "score": 0.7242,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-003",
+        "query": "新生儿首次签发出生医学证明要哪些材料？",
+        "gold_doc": "FS-002",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "3. 未提供新生儿父亲或母亲信息的，新生儿母亲或父亲应提供本人书面声明",
+            "lines": [
+              36,
+              39
+            ],
+            "score": 0.842,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "3. 原签发出生医学证明所依据的出生医学证明首次签发登记表，没有的应提交接生记录、住院分娩病历复印件等证明材料（上述证明材料需加盖原签发机构管理部门印章）",
+            "lines": [
+              36,
+              41
+            ],
+            "score": 0.8288,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              42,
+              45
+            ],
+            "score": 0.8257,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-004",
+        "query": "出生医学证明丢了怎么补办？",
+        "gold_doc": "FS-007",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-007",
+            "section": "申请材料",
+            "subsection": "3. 原签发出生医学证明所依据的出生医学证明首次签发登记表，没有的应提交接生记录、住院分娩病历复印件等证明材料（上述证明材料需加盖原签发机构管理部门印章）",
+            "lines": [
+              36,
+              41
+            ],
+            "score": 0.7607,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-007",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 0.7394,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-007",
+            "section": "办理流程",
+            "subsection": "收件",
+            "lines": [
+              51,
+              55
+            ],
+            "score": 0.7342,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-005",
+        "query": "小孩在助产机构外出生，办出生医学证明要亲子鉴定吗？",
+        "gold_doc": "FS-002",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "4. 亲子鉴定证明",
+            "lines": [
+              42,
+              45
+            ],
+            "score": 0.8007,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-002",
+            "section": "申请材料",
+            "subsection": "5. 亲子关系声明",
+            "lines": [
+              48,
+              51
+            ],
+            "score": 0.7303,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-002",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 0.7233,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-006",
+        "query": "补领居民身份证要带什么材料？",
+        "gold_doc": "FS-005",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              25,
+              29
+            ],
+            "score": 0.827,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              33,
+              37
+            ],
+            "score": 0.8003,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证数字相片采集检测回执",
+            "lines": [
+              32,
+              35
+            ],
+            "score": 0.7823,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-007",
+        "query": "第一次办身份证需要哪些材料？",
+        "gold_doc": "FS-004",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-004",
+            "section": "申请材料",
+            "subsection": "3. 居民户口簿",
+            "lines": [
+              37,
+              41
+            ],
+            "score": 0.7152,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-005",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证-居民身份证申领登记表",
+            "lines": [
+              25,
+              29
+            ],
+            "score": 0.7007,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-004",
+            "section": "申请材料",
+            "subsection": "1. 居民身份证数字相片采集检测回执",
+            "lines": [
+              25,
+              28
+            ],
+            "score": 0.6942,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-008",
+        "query": "生育津贴支付要符合什么条件？",
+        "gold_doc": "FS-009",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-009",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 0.8577,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-009",
+            "section": "申请材料",
+            "subsection": "1. 信息采集表",
+            "lines": [
+              24,
+              28
+            ],
+            "score": 0.8168,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-009",
+            "section": "办理流程",
+            "subsection": "受理",
+            "lines": [
+              76,
+              80
+            ],
+            "score": 0.8015,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-009",
+        "query": "灵活就业社保补贴哪些人可以申请？",
+        "gold_doc": "FS-010",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-010",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              19
+            ],
+            "score": 0.8285,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-010",
+            "section": "申请材料",
+            "subsection": "1. 灵活就业社保补贴申请表",
+            "lines": [
+              24,
+              26
+            ],
+            "score": 0.8093,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-010",
+            "section": "申请材料",
+            "subsection": "4. 毕业证书（以毕业2年内高校毕业生身份申请时提供）；人社部门认为需要补充的其他佐证资料",
+            "lines": [
+              41,
+              43
+            ],
+            "score": 0.7944,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-010",
+        "query": "市外迁入稳定居住就业的入户条件是什么？",
+        "gold_doc": "FS-012",
+        "top1_hit": false,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-012",
+            "section": "申请材料",
+            "subsection": "1. 入户申请审批表",
+            "lines": [
+              26,
+              28
+            ],
+            "score": 0.8332,
+            "hit": false
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-012",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              21
+            ],
+            "score": 0.8293,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-012",
+            "section": "申请材料",
+            "subsection": "4. 入户地址房产证件、单位同意入户证明及集体户口簿地址页、亲属关系证明、结婚证、离婚证和离婚协议书或法院调解书、法院判决书、非婚生育声明",
+            "lines": [
+              42,
+              46
+            ],
+            "score": 0.8027,
+            "hit": false
+          }
+        ]
+      },
+      {
+        "id": "Q-011",
+        "query": "补领结婚证需要哪些材料？",
+        "gold_doc": "FS-008",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "2. 居民身份证",
+            "lines": [
+              33,
+              37
+            ],
+            "score": 0.82,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "1. 申请补领婚姻登记证声明书",
+            "lines": [
+              28,
+              30
+            ],
+            "score": 0.8103,
+            "hit": true
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-008",
+            "section": "申请材料",
+            "subsection": "3. 婚姻登记记录证明/加盖印章的婚姻登记档案",
+            "lines": [
+              40,
+              43
+            ],
+            "score": 0.8,
+            "hit": true
+          }
+        ]
+      },
+      {
+        "id": "Q-012",
+        "query": "港澳台居民居住证丢了怎么补领？",
+        "gold_doc": "FS-006",
+        "top1_hit": true,
+        "top3_hit": true,
+        "results": [
+          {
+            "rank": 1,
+            "doc_id": "FS-006",
+            "section": "受理条件",
+            "subsection": "",
+            "lines": [
+              19,
+              20
+            ],
+            "score": 0.8113,
+            "hit": true
+          },
+          {
+            "rank": 2,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "4. 港澳居民居住证",
+            "lines": [
+              47,
+              51
+            ],
+            "score": 0.8055,
+            "hit": false
+          },
+          {
+            "rank": 3,
+            "doc_id": "FS-006",
+            "section": "申请材料",
+            "subsection": "5. 对于地址变更换领的，提供地址变更的证明材料",
+            "lines": [
+              54,
+              56
+            ],
+            "score": 0.7787,
+            "hit": false
+          }
+        ]
+      }
+    ]
+  }
+}
