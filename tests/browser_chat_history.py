@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
-assets = Path(__file__).resolve().parents[1] / "src" / "govanswer" / "static"
+assets = Path(__file__).resolve().parents[1] / "src" / "govanswer" / "app" / "static"
 chat_id = "00000000-0000-4000-8000-000000000001"
 legacy = {
     "id": chat_id, "title": "旧会话", "draft": "",

@@ -1,37 +1,9 @@
 """One turn of the stateful government-service workflow."""
 
 from dataclasses import dataclass, field, replace
-from typing import Callable, Mapping, Optional, Union
+from typing import Callable, Mapping, Optional
 
-
-Fact = Union[bool, int, str]
-
-
-@dataclass(frozen=True)
-class Interpretation:
-    candidates: tuple[str, ...] = ()
-    goal: Optional[str] = None
-    facts: Mapping[str, Optional[Fact]] = field(default_factory=dict)
-    query: str = ""
-    subject: Optional[str] = None
-    cannot_confirm: bool = False
-    matter_question: str = ""
-
-
-@dataclass(frozen=True, order=True)
-class Reference:
-    start: int
-    end: int
-
-
-@dataclass(frozen=True)
-class Evidence:
-    matter: str
-    version: str
-    url: str
-    section: str
-    lines: Reference
-    text: str
+from ..contracts import Case, Evidence, Interpretation, Reference
 
 
 @dataclass(frozen=True)
@@ -53,15 +25,15 @@ class Assessment:
     question: Optional[Question] = None
     unresolved: str = ""
     eligible: Optional[bool] = None
+    unresolved_references: tuple[Reference, ...] = ()
 
-
-@dataclass(frozen=True)
-class Case:
-    matter: str
-    subject: str = "self"
-    goal: str = "eligibility"
-    facts: Mapping[str, Fact] = field(default_factory=dict)
-    pending: Optional[str] = None
+    @property
+    def references(self) -> set[Reference]:
+        refs = {ref for statement in self.statements for ref in statement.references}
+        if self.question:
+            refs.update(self.question.references)
+        refs.update(self.unresolved_references)
+        return refs
 
 
 @dataclass(frozen=True)
@@ -172,9 +144,7 @@ class Workflow:
         assessment = self.evaluate_case(updated)
         question = assessment.question
 
-        references = {ref for statement in assessment.statements for ref in statement.references}
-        if question:
-            references.update(question.references)
+        references = assessment.references
         version = self.supported[matter]
         evidence = self.retrieve_evidence(matter, version, parsed.query or text, tuple(sorted(references)))
         sourced = {
@@ -186,7 +156,7 @@ class Workflow:
         question_supported = bool(
             question and question.references and all(ref in sourced for ref in question.references)
         )
-        pending = question.field if question_supported else None
+        pending = question.field if question_supported and not missing_references else None
         cases = dict(state.cases)
         cases[key] = replace(updated, pending=pending)
         next_state = Session(cases, key)
@@ -197,24 +167,27 @@ class Workflow:
         unsupported_statements = len(reply) < len(assessment.statements)
         if unsupported_statements:
             reply.append("部分结论缺少对应版本的指南原文，需核对后确认。")
-        if assessment.unresolved:
-            reply.append(assessment.unresolved)
+        unresolved = assessment.unresolved if all(ref in sourced for ref in assessment.unresolved_references) else ""
+        if unresolved:
+            reply.append(unresolved)
 
         missing_fields = (question.field,) if question else ()
         user_unknown = bool(question and parsed.cannot_confirm and case.pending == question.field)
-        if question_supported and not user_unknown:
+        if question_supported and not user_unknown and not missing_references and not unsupported_statements:
             reply.append(question.text)
             return Turn(
                 next_state, "clarify", "\n".join(reply), tuple(sourced.values()),
                 Decision(
                     "missing_facts", "仍缺少会影响当前答案的用户事实，追问已有原文依据的关键条件。",
-                    missing_fields, missing_references, assessment.unresolved,
+                    missing_fields, missing_references, unresolved,
                 ),
             )
         if question and not question_supported:
             reply.append("本轮追问缺少对应版本的指南原文依据，需核对后确认。")
-        elif question:
+        elif question and user_unknown:
             reply.append("这项信息仍需确认。您核实后可以补充，我会接着判断。")
+        if missing_references and not (unsupported_statements or (question and not question_supported)):
+            reply.append("部分判断的原文依据仍需核对。")
 
         if missing_references or unsupported_statements or (question and not question_supported):
             reason = "missing_evidence"
@@ -231,5 +204,5 @@ class Workflow:
         return Turn(
             next_state, "answer" if reason == "ready" else "partial",
             "\n".join(reply) or "当前没有足够依据确定答复。", tuple(sourced.values()),
-            Decision(reason, explanation, missing_fields, missing_references, assessment.unresolved),
+            Decision(reason, explanation, missing_fields, missing_references, unresolved),
         )

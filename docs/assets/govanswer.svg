@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">GovAnswer Agent</title>
+  <rect x="4" y="4" width="88" height="88" rx="23" fill="#123f3a"/>
+  <path d="M30 25h30l10 10v28a8 8 0 0 1-8 8H45L32 80v-9h-2a8 8 0 0 1-8-8V33a8 8 0 0 1 8-8Z" fill="#eaf9f2"/>
+  <path d="M60 25v10h10" fill="#81cab1"/>
+  <path d="M34 42h17M34 51h11" fill="none" stroke="#123f3a" stroke-width="4" stroke-linecap="round"/>
+  <path d="m47 58 5 5 11-12" fill="none" stroke="#21886e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

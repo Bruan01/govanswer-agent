@@ -7,6 +7,7 @@
 建议使用 Python 3.9+。在项目目录安装依赖并运行：
 
 ```powershell
+python -m pip install -e ../..
 python -m pip install -r requirements.txt
 python -X utf8 build_kb.py
 python -X utf8 evaluate.py
@@ -49,11 +50,10 @@ for item in results:
 ## 项目内容
 
 - `build_kb.py`：从 `guides/guides.jsonl` 重建两种切分及对应索引。
-- `chunking.py`：固定 300 字、重叠 50 字切分；或按 `##` / `###` 标题结构切分。
+- [`chunking.py`](../../src/govanswer/retrieval/chunking.py)：固定 300 字、重叠 50 字切分；或按 `##` / `###` 标题结构切分。
 - `retrieval.py`、`embeddings.py`：BM25 与向量索引及 embedding 接入。
 - `search.py`、`evaluate.py`：调用接口和四种组合评测。
 - `guides/`、`tests/`、`data/`、`results/`：指南、问题集、索引和实验产物。
-- `教学指南.md`：原理和练习说明；其中旧示例指标以本 README 和评测报告为准。
 
 ## 局限
 

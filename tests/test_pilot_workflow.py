@@ -3,8 +3,8 @@ import subprocess
 import sys
 import unittest
 
-from govanswer.pilot import PILOT_VERSIONS, create_pilot_workflow, evaluate_case, interpret_turn
-from govanswer.workflow import Session, Workflow
+from govanswer.app.pilot import PILOT_VERSIONS, create_pilot_workflow, evaluate_case, interpret_turn
+from govanswer.app.workflow import Session, Workflow
 
 
 class PilotWorkflowTests(unittest.TestCase):
@@ -63,6 +63,25 @@ class PilotWorkflowTests(unittest.TestCase):
         self.assertEqual(own.case.subject, "parents")
         self.assertEqual(own.case.facts["application_actor"], "self")
         self.assertIn("不适用", own.reply)
+
+    def test_delegate_retraction_reopens_the_actor_question(self):
+        own = self.send("我自己去办失业保险金，需要用到委托书吗？")
+        self.assertIn("不适用", own.reply)
+        delegate = self.send("改成让家人代办。")
+        self.assertIn("被委托人承诺书", delegate.reply)
+        withdrawn = self.send("刚才说委托代办先撤回。")
+        self.assertNotIn("application_actor", withdrawn.case.facts)
+        self.assertEqual(withdrawn.case.pending, "application_actor")
+        self.assertNotIn("被委托人承诺书", withdrawn.reply)
+
+    def test_commitment_is_only_required_after_the_applicant_selects_it(self):
+        proof = self.send("申领失业保险金，单位不给我开解除证明，这一项怎么办？")
+        self.assertEqual(proof.case.pending, "uses_commitment")
+        self.assertEqual(proof.action, "clarify")
+        accepted = self.send("可以。")
+        self.assertEqual(accepted.action, "answer")
+        self.assertTrue(accepted.case.facts["uses_commitment"])
+        self.assertIn("需准备广东省社会保险证明事项告知承诺书", accepted.reply)
 
     def test_birth_materials_change_when_mother_delegates(self):
         basic = self.send("孩子刚出生，第一次办出生医学证明，需要什么材料？")

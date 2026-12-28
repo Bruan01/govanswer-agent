@@ -20,5 +20,6 @@ govanswer = "govanswer.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-govanswer = ["data/*.jsonl", "data/kg/*.jsonl", "data/kg/*.json", "data/kg/source/*.json", "static/*.html", "static/*.css", "static/*.js"]
+govanswer = ["data/*.jsonl", "data/kg/*.jsonl", "data/kg/*.json", "data/kg/source/*.json"]
 
+"govanswer.app" = ["static/*.html", "static/*.css", "static/*.js"]

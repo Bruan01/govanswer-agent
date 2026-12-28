@@ -5,10 +5,10 @@ import json
 from threading import Thread
 import unittest
 
-from govanswer.agent import GovAgent
-from govanswer.knowledge import Index, load_documents
-from govanswer.pilot import create_pilot_workflow
-from govanswer.web import answer_chat, create_server
+from govanswer.app.agent import GovAgent
+from govanswer.retrieval.knowledge import Index, load_documents
+from govanswer.app.pilot import create_pilot_workflow
+from govanswer.app.web import answer_chat, create_server
 
 
 class ChatReplayTests(unittest.TestCase):

@@ -1,6 +1,7 @@
 """Model-directed tool calls, persistence, authentication, and key isolation."""
 
 import copy
+from dataclasses import replace
 from io import BytesIO
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
@@ -12,15 +13,15 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from govanswer.agent import GovAgent
-from govanswer.application import Application, RequestError
-from govanswer.knowledge import Index, load_documents
-from govanswer.pilot import create_pilot_workflow
-from govanswer.provider import DEFAULT_CONFIG, ProviderError, SiliconFlow, validate_config
-from govanswer.react_agent import ReactAgent
-from govanswer.storage import Store
-from govanswer.web import create_server
-from govanswer.workflow import Session
+from govanswer.app.agent import GovAgent
+from govanswer.app.application import Application, RequestError
+from govanswer.retrieval.knowledge import Index, load_documents
+from govanswer.app.pilot import create_pilot_workflow
+from govanswer.app.provider import DEFAULT_CONFIG, ProviderError, SiliconFlow, validate_config
+from govanswer.app.react_agent import ReactAgent, decode_state
+from govanswer.app.storage import Store
+from govanswer.app.web import create_server
+from govanswer.app.workflow import Session
 
 
 class FakeProvider:
@@ -74,7 +75,7 @@ class ReactTests(unittest.TestCase):
                          ["understand_question", "evaluate_case", "retrieve_evidence"])
         self.assertEqual([value["tool"] for name, value in events if name == "tool_start"],
                          [row["tool"] for row in result["trace"]])
-        self.assertTrue(all(row["placeholder"] and row["status"] == "completed" for row in result["trace"]))
+        self.assertTrue(all(not row["placeholder"] and row["status"] == "completed" for row in result["trace"]))
         self.assertIn("网上办理", result["reply"])
         self.assertIn("[E1]", result["reply"])
 
@@ -105,6 +106,32 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(result["generation"]["mode"], "react")
         self.assertIn("您之前的工作是怎么结束的？", result["reply"])
         self.assertNotIn("只接受窗口办理", result["reply"])
+
+    def test_wrong_version_hides_the_authorization_gap_in_both_modes(self):
+        workflow = create_pilot_workflow()
+        fetch = workflow.retrieve_evidence
+
+        def retrieve(*args):
+            return tuple(replace(hit, version="12") if hit.lines.start == 53 else hit for hit in fetch(*args))
+
+        workflow.retrieve_evidence = retrieve
+        agent = ReactAgent(workflow, FakeProvider())
+        for config in (DEFAULT_CONFIG, enabled()):
+            with self.subTest(react=config["enabled"]):
+                prepared = agent.run(
+                    Session(), "孩子是在三水有助产资质的医院出生。我是孩子爸爸，想第一次办出生证明，需要验亲子关系吗？",
+                    config,
+                )
+                result = agent.run(
+                    decode_state(prepared["runtime_state"]), "医院没法核实孩子母亲的信息，我也拿不到她的委托书。",
+                    config,
+                )
+                self.assertEqual(result["decision"]["reason"], "missing_evidence")
+                self.assertEqual(result["action"], "partial")
+                self.assertIn("父子亲子鉴定证明", result["reply"])
+                self.assertNotIn("替代材料", result["reply"])
+                self.assertEqual(result["decision"]["missing_references"][0], {"start": 53, "end": 57})
+                self.assertTrue(all(hit["version"] == "13" for hit in result["sources"]))
 
     def test_model_stopping_before_evidence_uses_local_fallback(self):
         class StopsEarly(FakeProvider):
@@ -175,7 +202,7 @@ class ProviderProtocolTests(unittest.TestCase):
                              "name": "understand_question", "arguments": "{}"}}]}}],
             "usage": {"total_tokens": 12},
         }
-        with patch("govanswer.provider.build_opener") as opener:
+        with patch("govanswer.app.provider.build_opener") as opener:
             opener.return_value.open.return_value.__enter__.return_value = BytesIO(json.dumps(response).encode())
             message, usage = SiliconFlow().step(enabled(), [{"role": "user", "content": "测试"}], [])
             request = opener.return_value.open.call_args[0][0]

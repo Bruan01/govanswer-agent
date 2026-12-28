@@ -16,8 +16,18 @@ git pull --ff-only origin main
 git switch -c feat/retrieval
 ```
 
-问题处理、检索、规则图谱和主流程可分别使用 `feat/query-processing`、
-`feat/retrieval`、`feat/knowledge-graph` 和 `feat/workflow`。接口调整请写清输入、输出和受影响的调用方。
+## 模块边界
+
+| 负责人 | 主要修改目录 | 对外入口 |
+| --- | --- | --- |
+| 王毅 | `src/govanswer/interpretation/` | `interpret_turn_v1` |
+| 刘俊杰 | `src/govanswer/retrieval/` | `retrieve_evidence`、`fetch_evidence` |
+| 范彬 | `src/govanswer/kg/` | `evaluate_case` |
+| 林楷川 | `src/govanswer/app/` | `create_pilot_workflow`、`create_server` |
+
+模块间按 [v1 接口](docs/integration-contract-v1.md)交换数据。跨模块修改请在 PR 说明涉及的目录、接口和回归场景。共享类型在 `src/govanswer/contracts.py`，模块评测数据在 `data/foshan/eval-v1/`，测试按功能放在 `tests/`。
+
+## 提交与终审
 
 1. 运行 `PYTHONPATH=src python3 -m unittest discover -s tests -v`，按文件提交修改，执行 `git push -u origin HEAD`。
 2. 向 `main` 发起 PR，按模板填写复现步骤。开发中可用 Draft，准备好终审再点 Ready for review。

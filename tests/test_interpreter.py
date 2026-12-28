@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from govanswer.interpreter import (
+from govanswer.interpretation.interpreter import (
     API_VERSION,
     BOOL_FACT_FIELDS,
     MATTER_TITLES,
@@ -25,21 +25,21 @@ from govanswer.interpreter import (
     to_interpretation,
     validate_request,
 )
-from govanswer.knowledge import load_documents
-from govanswer.llm_interpreter import (
+from govanswer.retrieval.knowledge import load_documents
+from govanswer.interpretation.llm_interpreter import (
     interpret_turn_hybrid_v1,
     interpret_turn_llm_for_workflow,
     interpret_turn_llm_v1,
     parse_llm_payload,
 )
-from govanswer.rewrite_eval import (
+from govanswer.interpretation.rewrite_eval import (
     DEFAULT_GUIDES_PATH,
     evaluate_nlu,
     evaluate_retrieval,
     load_query_dataset,
     strip_dirty_process_templates,
 )
-from govanswer.workflow import Case
+from govanswer.app.workflow import Case
 
 DATASET_PATH = (
     Path(__file__).resolve().parents[1]

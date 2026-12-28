@@ -2,8 +2,10 @@
 
 import unittest
 
-from govanswer.pilot import PILOT_VERSIONS, PilotEvidence, evaluate_case, interpret_turn
-from govanswer.workflow import Assessment, Case, Evidence, Interpretation
+from govanswer.app.pilot import evaluate_case, interpret_turn
+from govanswer.retrieval import PilotEvidence, fetch_evidence, retrieve_evidence
+from govanswer.retrieval.guides import PILOT_VERSIONS, REGION_CODE, SNAPSHOT_ID
+from govanswer.app.workflow import Assessment, Case, Evidence, Interpretation
 
 
 class ModuleContracts(unittest.TestCase):
@@ -39,3 +41,23 @@ class ModuleContracts(unittest.TestCase):
                     self.assertTrue(hit.url.startswith("https://"))
                     self.assertTrue(hit.text.strip())
                 self.assertEqual(retrieve(matter, "unknown", text, refs), ())
+
+    def test_ranked_passages_round_trip_through_exact_evidence_lookup(self):
+        request = {"api_version": "1", "snapshot_id": SNAPSHOT_ID}
+        ranked = retrieve_evidence({
+            **request, "region_code": REGION_CODE, "query": "亲子鉴定",
+            "matter_id": "FS-002", "guide_version": "13", "sections": ["申请材料"], "top_k": 1,
+        })
+        self.assertEqual(ranked["status"], "ok")
+        hit, = ranked["hits"]
+        self.assertIn("亲子鉴定", hit["text"])
+        self.assertEqual((hit["matter_id"], hit["guide_version"], hit["section"]), ("FS-002", "13", "申请材料"))
+        stale = {**hit, "guide_version": "12"}
+        wrong_matter = {**hit, "matter_id": "FS-007"}
+        wrong_range = {**hit, "line_start": 0}
+        result = fetch_evidence({**request, "sources": [hit, stale, wrong_matter, wrong_range]})
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(len(result["missing_sources"]), 3)
+        source, = result["evidence"]
+        self.assertEqual(source["source_id"], hit["source_id"])
+        self.assertEqual(source["text"], hit["text"])

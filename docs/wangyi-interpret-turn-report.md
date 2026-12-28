@@ -9,14 +9,14 @@
 ## 1. 可直接调用的对外接口（供林楷川主流程与刘俊杰检索联调）
 
 ### 1.1 主流程 `Workflow` 适配器接口（已接入 `pilot.py`）
-- **方案 A（纯标准库零依赖，默认）**：`govanswer.interpreter.interpret_turn_for_workflow(text, active_case) -> Interpretation`
-- **方案 B（零依赖 LLM 对比版，支持失败自动降级方案 A）**：`govanswer.llm_interpreter.interpret_turn_llm_for_workflow(text, active_case, model=..., fallback_to_rule=True) -> Interpretation`
-- `src/govanswer/pilot.py` 中的 `interpret_turn` 已最小化委托给 `interpret_turn_for_workflow`，范彬的 `evaluate_case` 与刘俊杰的 `PilotEvidence` 未做任何逻辑修改。
+- **方案 A（纯标准库零依赖，默认）**：`govanswer.interpretation.interpreter.interpret_turn_for_workflow(text, active_case) -> Interpretation`
+- **方案 B（零依赖 LLM 对比版，支持失败自动降级方案 A）**：`govanswer.interpretation.llm_interpreter.interpret_turn_llm_for_workflow(text, active_case, model=..., fallback_to_rule=True) -> Interpretation`
+- 主流程通过 `src/govanswer/app/pilot.py` 接入本模块，规则查询与原文取证各由对应模块负责。
 
 ### 1.2 v1 字典契约接口（对齐 `docs/integration-contract-v1.md` 第 4 节）
-- **方案 A**：`govanswer.interpreter.interpret_turn_v1(request: dict) -> dict`
-- **方案 B**：`govanswer.llm_interpreter.interpret_turn_llm_v1(request: dict, model=...) -> dict`
-- **混合降级**：`govanswer.llm_interpreter.interpret_turn_hybrid_v1(request: dict, model=...) -> dict`
+- **方案 A**：`govanswer.interpretation.interpreter.interpret_turn_v1(request: dict) -> dict`
+- **方案 B**：`govanswer.interpretation.llm_interpreter.interpret_turn_llm_v1(request: dict, model=...) -> dict`
+- **混合降级**：`govanswer.interpretation.llm_interpreter.interpret_turn_hybrid_v1(request: dict, model=...) -> dict`
 - **运行配置与离线能力**：
   - 方案 A **完全离线运行**，无任何外部服务或模型依赖；在 72 题评测集上单轮平均延迟约 **`0.18 ms/turn`**。
   - 方案 B 通过标准库 `urllib.request` 调用兼容 Chat Completions 的接口，需通过环境变量 `GOVANSWER_BASE_URL`、`GOVANSWER_API_KEY`、`GOVANSWER_MODEL`（或函数参数 `model`）配置，**不将密钥写入源码**；模型不可用或返回异常时严格按 v1 §9 返回标准 `{"status": "error", "error": {...}}` 或由混合入口自动降级到方案 A。
@@ -28,7 +28,7 @@
 uv run --no-sync python -m unittest discover -s tests -v
 
 # 2. 运行 NLU + 原话检索 vs 改写检索对比评测（含脏模板过滤对照）
-uv run --no-sync python -m govanswer.rewrite_eval
+uv run --no-sync python -m govanswer.interpretation.rewrite_eval
 
 # 3. 交互式体验三水区多轮对话工作流
 PYTHONPATH=src uv run --no-sync python -m govanswer.cli chat

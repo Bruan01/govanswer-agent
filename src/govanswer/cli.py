@@ -5,11 +5,11 @@ from dataclasses import asdict
 import json
 import sys
 
-from .agent import GovAgent
-from .knowledge import Index, load_documents
-from .pilot import create_pilot_workflow
-from .workflow import Session
-from .web import create_server
+from .app.agent import GovAgent
+from .retrieval.knowledge import Index, load_documents
+from .app.pilot import create_pilot_workflow
+from .app.workflow import Session
+from .app.web import create_server
 
 
 def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var") -> None:

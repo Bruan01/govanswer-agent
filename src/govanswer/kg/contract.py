@@ -1,15 +1,10 @@
 """Version 1 rule adapter for the two pinned Foshan pilot guides."""
 
 from functools import lru_cache
-from importlib.resources import files
-import json
 import re
 
+from ..retrieval.guides import REGION_CODE, SNAPSHOT_ID, load_pilot_guides, source_at
 from .query import KnowledgeGraph
-
-
-SNAPSHOT_ID = "foshan-week1-20261221"
-REGION_CODE = "440607"
 CONDITION_STATE = {"satisfied": "met", "violated": "not_met", "unknown": "unknown"}
 MATERIAL_STATE = {"required": "required", "not_needed": "not_required", "confirm": "pending"}
 ELIGIBILITY_STATE = {"eligible": "met", "not_eligible": "not_met", "unknown": "unknown"}
@@ -22,24 +17,12 @@ MATERIAL_GOALS = {
 
 
 @lru_cache(maxsize=1)
-def _resources():
-    source = files("govanswer").joinpath("data").joinpath("pilot.jsonl")
-    guides = {row["id"]: row for row in map(json.loads, source.read_text(encoding="utf-8").splitlines())}
-    return KnowledgeGraph.load(), guides
+def _graph():
+    return KnowledgeGraph.load()
 
 
-def _lines_source(guide, section, first, last):
-    return {
-        "source_id": f"{guide['id']}@{guide['version']}:L{first}-L{last}",
-        "matter_id": guide["id"],
-        "guide_version": str(guide["version"]),
-        "section": section,
-        "line_start": first,
-        "line_end": last,
-        "text": "\n".join(guide["text"].splitlines()[first - 1:last]),
-        "url": guide["url"],
-        "region_code": REGION_CODE,
-    }
+def _guide_source(guide, section, first, last):
+    return source_at(guide, first, last, section=section)
 
 
 def _sources(guide, evidence):
@@ -49,7 +32,7 @@ def _sources(guide, evidence):
         if entry["guide"] != guide["id"] or entry["version"] != str(guide["version"]):
             continue
         if entry["field"] == "AUDIT_ITEM.ACCEPT_CONDITION":
-            source = _lines_source(guide, "受理条件", 19, 19)
+            source = _guide_source(guide, "受理条件", 19, 19)
         else:
             material = re.match(r"AUDIT_MATERIAL\[(\d+)\]\.", entry["field"])
             if not material:
@@ -70,7 +53,7 @@ def _sources(guide, evidence):
             # A compound raw field can span multiple rendered lines.
             if match is not None:
                 start, end = match, match + 1
-            source = _lines_source(guide, "申请材料", start + 1, end)
+            source = _guide_source(guide, "申请材料", start + 1, end)
         sources[source["source_id"]] = source
     return list(sources.values())
 
@@ -95,9 +78,9 @@ def _adapt_facts(matter, original):
 
 def _guide_answer(matter, goal, guide, facts, response):
     if goal == "method":
-        source = _lines_source(guide, "基础信息", 9, 9)
+        source = _guide_source(guide, "基础信息", 9, 9)
     elif matter == "FS-001":
-        source = _lines_source(guide, "受理条件", 19, 19)
+        source = _guide_source(guide, "受理条件", 19, 19)
         if not facts.get("last_insured_region"):
             response["missing_facts"].append({
                 "field": "last_insured_region", "affects": ["location"],
@@ -106,7 +89,7 @@ def _guide_answer(matter, goal, guide, facts, response):
             response["status"] = "needs_facts"
             return response
     else:
-        source = _lines_source(guide, "办理地点与时间", 104, 104)
+        source = _guide_source(guide, "办理地点与时间", 104, 104)
     response["statements"] = [{"text": source["text"], "sources": [source]}]
     return response
 
@@ -115,7 +98,7 @@ def evaluate_case(request):
     """Evaluate a single pinned case without mutating the supplied conversation facts."""
     if not isinstance(request, dict):
         return {"status": "error", "error": {"code": "invalid_request", "message": "需要请求对象"}}
-    graph, guides = _resources()
+    guides = load_pilot_guides()
     matter = request.get("matter_id")
     guide = guides.get(matter) if isinstance(matter, str) else None
     goal = request.get("goal")
@@ -140,7 +123,7 @@ def evaluate_case(request):
 
     facts = request["facts"]
     try:
-        result = graph.evaluate(matter, _adapt_facts(matter, facts))
+        result = _graph().evaluate(matter, _adapt_facts(matter, facts))
     except ValueError as exc:
         response.update(status="error", error={"code": "invalid_facts", "message": str(exc)})
         return response
@@ -184,18 +167,18 @@ def evaluate_case(request):
         })
 
     if (
-        matter == "FS-002" and goal == "materials"
+        matter == "FS-002" and goal in {"materials", "paternity"}
         and facts.get("application_actor", facts.get("birth_application_actor")) in {"father", "delegate"}
         and facts.get("has_authorization") is False
     ):
         response["knowledge_gaps"].append({
             "code": "authorization_alternative_unknown", "description": "指南未说明无法提供母亲委托书时的替代方式",
-            "sources": [_lines_source(guide, "申请材料", 53, 57)],
+            "sources": [_guide_source(guide, "申请材料", 53, 57)],
         })
     if matter == "FS-001" and goal == "materials" and facts.get("is_veteran") is True:
         response["knowledge_gaps"].append({
             "code": "veteran_material_conditions_unknown", "description": "指南未列明整组退役军人材料的触发条件",
-            "sources": [_lines_source(guide, "申请材料", 82, 86)],
+            "sources": [_guide_source(guide, "申请材料", 82, 86)],
         })
     if response["knowledge_gaps"]:
         response["status"] = "knowledge_gap"

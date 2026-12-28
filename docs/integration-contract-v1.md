@@ -1,23 +1,18 @@
 # 第一阶段：分工调整与联调接口 v1
 
-本文件是根据当前仓库制定的下一阶段接口约定，不表示这些新接口已经实现。现有 `Workflow` 与两事项 pilot 继续作为运行基线。首轮只联调 FS-001 v50、FS-002 v13；12 项扩展和个人方法对比在两项闭环之后开展。
+首轮联调使用 FS-001 v50 和 FS-002 v13，区划为佛山市三水区。各模块的源码目录与负责人见 [项目首页](../README.md#模块与分工)。
 
-## 1. 仓库现状：2026-12-24 本地核验
+## 1. 运行入口
 
-| 内容 | 当前状态 | 位置 |
+| 模块 | Python 入口 | 覆盖范围 |
 | --- | --- | --- |
-| 三水区 12 份指南 | 存在；可加载；24 份 PDF/JSON 的摘要与 manifest 一致 | `data/foshan-week1/` |
-| 单轮检索回答 | 整条记录 BM25；可选模型生成；没有切分、向量检索或重排 | `src/govanswer/knowledge.py`、`agent.py` |
-| 多轮工作流 | 有会话、事项/申请人隔离、更正、规则调用、证据过滤 | `src/govanswer/workflow.py` |
-| 问题理解与规则 | 两事项的本地占位实现，规则写在 Python 内 | `src/govanswer/pilot.py` |
-| 多轮证据获取 | 按事项、版本和指定行读取；不是按相关性召回 | `PilotEvidence` |
-| 自动验证 | 当前 11 项 unittest 通过；不代表正式三组实验已完成 | `tests/test_pilot_workflow.py` |
-| HTTP | `/ask` 走单轮 `GovAgent`；多轮目前通过 CLI `chat` | `src/govanswer/cli.py` |
-| Git 交付 | `data/`、`docs/` 当前为未跟踪目录；打包的两项 pilot 已跟踪 | `git status --short` |
+| 问题理解 | `govanswer.interpretation.interpret_turn_v1` | 返回事项候选、目标、事实更新和改写 |
+| 图谱规则 | `govanswer.kg.evaluate_case` | 两项试点的条件、材料、关键缺项及证据位置 |
+| 相关性检索 | `govanswer.retrieval.retrieve_evidence` | 两项打包指南的结构切分和 BM25 |
+| 精确取证 | `govanswer.retrieval.fetch_evidence` | 按事项、版本和行范围取回两项试点的原文 |
+| 主流程 | `govanswer.app.pilot.create_pilot_workflow` | 由 CLI 和网页调用，包含会话、规则、追问和证据校验 |
 
-已复现的检索错例：现有 BM25 对“新生儿首次签发出生医学证明要哪些材料？”返回 FS-007、FS-002、FS-005。事项命中和证据片段命中需要分别评分。
-
-现有 `Document` 加载器会丢掉指南的 `version`、`sections` 等额外字段。后续段落检索应保留这些元数据，不能直接把这个加载器当成完整证据建库模块。
+12 份指南及来源元数据位于 `data/foshan-week1/`。[检索基准](../experiments/week1_retrieval/README.md)覆盖 12 份指南，并保留固定切分和向量检索作为对照。相关性检索与多轮取证应分别评估。
 
 ## 2. 调整分工：先交付可调用模块，再做各人的对比实验
 
@@ -45,7 +40,7 @@
 - 项目事项 ID：`FS-001`、`FS-002`；官方事项编码保留为来源元数据。
 - 地区：`region_code="440607"`；展示名为佛山市三水区。
 - 指南版本统一为字符串：FS-001 为 `"50"`，FS-002 为 `"13"`。
-- 首轮知识快照约定名：`foshan-week1-20261221`，用于指向本批 manifest；这是新接口约定，当前运行代码尚无此字段。
+- 首轮知识快照约定名：`foshan-week1-20261221`，用于指向本批 manifest。
 - 首轮目标沿用运行代码：`eligibility`、`materials`、`method`、`location`；FS-002 的 `paternity` 为专项材料目标。无法确认目标时返回 `null`，由主流程澄清或继承当前目标。
 - `subject_id` 是申请人的会话内标识；`application_actor` 是谁去办理。替母亲咨询不等于由自己代办。
 
@@ -76,7 +71,7 @@ v1 约定：事实集合中缺少字段表示未知；`false` 是明确否定；
 
 ## 4. 王毅：问题理解接口
 
-建议 Python 入口：`interpret_turn(request: dict) -> dict`。先用本地函数联调，无需各自启动 HTTP 服务。
+Python 入口为 `govanswer.interpretation.interpret_turn_v1(request: dict) -> dict`。
 
 ```json
 {
@@ -179,7 +174,7 @@ v1 约定：事实集合中缺少字段表示未知；`false` 是明确否定；
 
 `retrieve_evidence(request: dict) -> dict`
 
-输入：`api_version`、`snapshot_id`、`query`、`region_code`、`top_k`，以及可选 `matter_id`、`guide_version`、`sections`。未确认事项时可在本批 12 项中检索；事项确定后使用对应过滤条件。首轮 `top_k` 取 1 至 10。
+输入：`api_version`、`snapshot_id`、`query`、`region_code`、`top_k`，以及可选 `matter_id`、`guide_version`、`sections`。运行接口在打包的两项试点指南中检索，确认事项后可按事项、版本和章节过滤。首轮 `top_k` 取 1 至 10。
 
 输出：`status`、`hits`；每个 hit 有 `chunk_id`、`matter_id`、`guide_version`、`section`、`line_start`、`line_end`、`text`、`url`、`region_code`、`score`、`score_type`，以及对应共用证据定位。
 
@@ -193,7 +188,7 @@ v1 约定：事实集合中缺少字段表示未知；`false` 是明确否定；
 
 `status` 为 `ok`、`partial`、`no_match`、`error`。按指定版本与行范围逐项取回原文，不做相似度排序、不受 top_k 截断。缺失项返回原因；不以另一事项或另一版本静默替代。
 
-现有 `PilotEvidence` 更接近这个能力，而非相关性检索。当前 `Workflow` 的单一证据回调，可先由适配器包装 `fetch_evidence`；通用查询再显式调用 `retrieve_evidence`。
+`PilotEvidence` 将 `fetch_evidence` 适配为工作流和 ReAct 使用的证据回调。
 
 交付还包括：可重复建库命令、依赖、两个接口的可执行示例、固定/结构切分配置、关键词/向量方法配置、查询集与原文定位金标、错误案例。首次签发 FS-002 与补发 FS-007 必须作为相邻事项测试。
 

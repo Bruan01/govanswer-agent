@@ -9,9 +9,9 @@ from .workflow import Case, Decision, Session, Turn
 
 
 TOOL_LABELS = {
-    "understand_question": "问题理解 · 王毅接口占位",
-    "evaluate_case": "条件与材料查询 · 范彬接口占位",
-    "retrieve_evidence": "指南原文检索 · 刘俊杰接口占位",
+    "understand_question": "问题理解 · 王毅",
+    "evaluate_case": "条件与材料查询 · 知识图谱",
+    "retrieve_evidence": "指南原文 · 本地快照",
 }
 TOOL_DESCRIPTIONS = {
     "understand_question": "解析本轮用户原话、明确更正和短答，合并会话事实，返回事项候选和咨询目标。每轮先使用。",
@@ -43,13 +43,6 @@ def turn_data(turn):
             "sources": [asdict(item) for item in turn.evidence],
             "decision": asdict(turn.decision) if turn.decision else None,
             "runtime_state": encode_state(turn.state)}
-
-
-def assessment_references(assessment):
-    refs = {ref for statement in assessment.statements for ref in statement.references}
-    if assessment.question:
-        refs.update(assessment.question.references)
-    return refs
 
 
 class ToolContext:
@@ -117,7 +110,7 @@ class ToolContext:
         if name == "retrieve_evidence":
             if self.assessment is None:
                 return {"error": "请先使用 evaluate_case 获取本轮规则与原文位置。"}
-            refs = assessment_references(self.assessment)
+            refs = self.assessment.references
             matter = self.case.matter
             version = self.workflow.supported[matter]
             hits = self.workflow.retrieve_evidence(matter, version, self.parsed.query or self.text, tuple(sorted(refs)))
@@ -141,7 +134,7 @@ class ToolContext:
         if self.assessment is None:
             raise ProviderError("模型尚未查询当前条件。")
         assessment = self.assessment
-        refs = assessment_references(assessment)
+        refs = assessment.references
         if refs and self.evidence is None:
             raise ProviderError("模型尚未取回本轮判断所需的指南原文。")
         evidence = self.evidence or ()
@@ -163,12 +156,16 @@ class ToolContext:
         )
         unknown = bool(question and self.parsed.cannot_confirm and self.case.pending == question.field)
         cases = dict(self.state.cases)
-        cases[self.state.active] = replace(self.case, pending=question.field if supported_question else None)
+        cases[self.state.active] = replace(self.case, pending=question.field if supported_question and not missing else None)
         self.state = replace(self.state, cases=cases)
         fields = (question.field,) if question else ()
-        if assessment.unresolved:
-            reply.append(assessment.unresolved)
-        if supported_question and not unknown:
+        unresolved = assessment.unresolved
+        if assessment.unresolved_references:
+            unresolved = (with_sources(unresolved, assessment.unresolved_references)
+                          if all(ref in citations for ref in assessment.unresolved_references) else "")
+        if unresolved:
+            reply.append(unresolved)
+        if supported_question and not unknown and not missing and not unsupported:
             reply.append(with_sources(question.text, question.references))
             action, reason = "clarify", "missing_facts"
         elif missing or unsupported or (question and not supported_question):
@@ -187,7 +184,7 @@ class ToolContext:
                         "user_unknown": "用户暂时不清楚，停止重复追问并保留未知状态。",
                         "ready": "当前目标的规则结论与原文依据已齐备。"}
         return turn_data(Turn(self.state, action, "\n".join(reply) or "当前仍需补充有效依据。", evidence,
-                         Decision(reason, explanations[reason], fields, missing, assessment.unresolved)))
+                         Decision(reason, explanations[reason], fields, missing, assessment.unresolved if unresolved else "")))
 
 
 class ReactAgent:
@@ -215,7 +212,7 @@ class ReactAgent:
         messages = [{"role": "system", "content": (
             "你是佛山市三水区政务咨询 Agent。通过工具交替查询和观察，再回答或追问。"
             "每轮先调用 understand_question；事项明确后按需调用 evaluate_case 和 retrieve_evidence。"
-            "工具当前是本地占位实现，禁止宣称已查询真实数据库。"
+            "工具查询随应用发布的图谱和指南快照，禁止宣称已查询实时办事系统。"
             "事实只来自用户明确表述；缺失不等于否。只问会改变当前目标答案的缺项。"
             "有多个事项候选先澄清；超出覆盖范围明确说明。条件和材料结论必须来自工具。"
             "查完必要的工具后停止调用，由程序根据工具结果生成答复、追问和引用。"
@@ -263,7 +260,7 @@ class ReactAgent:
                     except ValueError:
                         arguments = None
                     item = {"step": calls_count, "tool": name if name in TOOL_LABELS else "unknown",
-                            "label": TOOL_LABELS.get(name, "未注册工具"), "placeholder": True,
+                            "label": TOOL_LABELS.get(name, "未注册工具"), "placeholder": False,
                             "status": "running", "arguments": {}}
                     trace.append(item)
                     event("tool_start", dict(item))
