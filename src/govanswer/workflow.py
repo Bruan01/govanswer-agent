@@ -103,17 +103,26 @@ class Workflow:
         interpret_turn: Callable[[str, Optional[Case]], Interpretation],
         evaluate_case: Callable[[Case], Assessment],
         retrieve_evidence: Callable[[str, str, str, tuple[Reference, ...]], tuple[Evidence, ...]],
+        *,
+        interpret_pending: Optional[Callable[[str, tuple[str, ...]], Interpretation]] = None,
     ):
         self.supported = dict(supported)
         self.interpret_turn = interpret_turn
         self.evaluate_case = evaluate_case
         self.retrieve_evidence = retrieve_evidence
+        self.interpret_pending = interpret_pending
+
+    def interpret_current(self, text: str, state: Session) -> Interpretation:
+        if state.ambiguous_candidates and self.interpret_pending is not None:
+            return self.interpret_pending(text, state.ambiguous_candidates)
+        active = state.cases.get(state.active) if state.active else None
+        return self.interpret_turn(text, active)
 
     def handle_turn(self, state: Session, text: str) -> Turn:
         if not isinstance(text, str) or not text.strip() or len(text) > 1000:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
-        parsed = self.interpret_turn(text, active)
+        parsed = self.interpret_current(text, state)
         candidates = parsed.candidates
         if len(candidates) > 1:
             return Turn(

@@ -65,7 +65,7 @@ class ToolContext:
         if name == "understand_question":
             self.case, self.assessment, self.evidence, self.scope = None, None, None, ""
             active = self.state.cases.get(self.state.active) if self.state.active else None
-            parsed = self.workflow.interpret_turn(self.text, active)
+            parsed = self.workflow.interpret_current(self.text, self.state)
             self.parsed = parsed
             candidates = parsed.candidates
             if len(candidates) > 1:
