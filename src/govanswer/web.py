@@ -12,15 +12,15 @@ import secrets
 from urllib.parse import parse_qs, urlsplit
 
 from .admin_auth import AdminAuth
-from .application import Application, RequestError
+from .application import MAX_TURNS, Application, RequestError, chat_input
 from .provider import ProviderError, validate_config
 from .storage import Store, now
 from .pilot import create_pilot_workflow
 from .workflow import Session
 
 
-MAX_TURNS = 100
 MAX_BODY = 131072
+MAX_IMPORT_BODY = 8 * 1024 * 1024
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/assets/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -121,6 +121,8 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
                     self.respond(200, body, content_type)
                 elif path == "/api/conversations":
                     self.send_json(200, app.own_conversations(self.owner()))
+                elif path.startswith("/api/conversations/"):
+                    self.send_json(200, app.own_conversation(self.owner(), path.rsplit("/", 1)[-1]))
                 elif path == "/api/admin/auth":
                     self.send_json(200, {"initialized": auth.initialized(), "authenticated": self.authenticated()})
                 elif path.startswith("/api/admin/"):
@@ -159,22 +161,19 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
             ):
                 raise RequestError(403, "cross-origin requests are not accepted")
 
-        def read_json(self):
+        def read_json(self, max_body=MAX_BODY):
             self.check_write()
             if self.headers.get_content_type() != "application/json":
                 raise RequestError(415, "Content-Type must be application/json")
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= MAX_BODY:
-                raise ValueError(f"request body must be 1 to {MAX_BODY} bytes")
+            if not 0 < length <= max_body:
+                raise ValueError(f"request body must be 1 to {max_body} bytes")
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("request must be a JSON object")
             return data
 
-        def stream_chat(self, data):
-            # Validate before starting the stream so malformed histories get a normal 400.
-            from .application import validate_messages
-            validate_messages(data.get("messages"))
+        def stream_chat(self, conversation_id, messages, turn):
             owner = self.owner()
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -193,10 +192,12 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
                     except (BrokenPipeError, ConnectionResetError):
                         connected = False
             try:
-                result = app.chat(owner, data.get("conversation_id"), data.get("messages"), emit)
+                result = app.chat(owner, conversation_id, messages, emit, turn=turn)
                 emit("result", result)
-            except (RequestError, ValueError) as exc:
-                emit("error", {"error": str(exc)})
+            except RequestError as exc:
+                emit("error", {"error": str(exc), "status": exc.status})
+            except ValueError as exc:
+                emit("error", {"error": str(exc), "status": 400})
             except Exception:
                 logging.exception("Chat execution failed")
                 emit("error", {"error": "本轮查询未完成，请稍后重试。"})
@@ -204,12 +205,14 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
         def do_POST(self):
             path = urlsplit(self.path).path
             try:
-                data = self.read_json()
+                data = self.read_json(MAX_IMPORT_BODY if path == "/api/conversations/import" else MAX_BODY)
                 if path == "/api/chat":
+                    messages, turn = chat_input(data)
+                    conversation_id = data.get("conversation_id")
                     if data.get("stream") is True:
-                        self.stream_chat(data)
+                        self.stream_chat(conversation_id, messages, turn)
                         return
-                    result = app.chat(self.owner(), data.get("conversation_id"), data.get("messages"))
+                    result = app.chat(self.owner(), conversation_id, messages, turn=turn)
                 elif path == "/api/conversations/import":
                     result = app.import_conversation(self.owner(), data)
                 elif path == "/ask":

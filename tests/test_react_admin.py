@@ -85,6 +85,42 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(result["generation"]["mode"], "local")
         self.assertEqual(result["trace"], [])
 
+    def test_model_text_cannot_replace_supported_answer_or_question(self):
+        class IncorrectProvider(FakeProvider):
+            def step(self, config, messages, tools):
+                message, usage = super().step(config, messages, tools)
+                if not message["tool_calls"]:
+                    message["content"] = "只接受窗口办理。[E1]"
+                return message, usage
+
+        agent = ReactAgent(create_pilot_workflow(), IncorrectProvider())
+        result = agent.run(Session(), "失业保险金能网上办吗？", enabled())
+        self.assertEqual(result["generation"]["mode"], "react")
+        self.assertIn("包括网上办理、窗口办理和快递申请", result["reply"])
+        self.assertIn("[E1]", result["reply"])
+        self.assertNotIn("只接受窗口办理", result["reply"])
+
+        result = agent.run(Session(), "最近没工作了，能领失业保险金吗？", enabled())
+        self.assertEqual(result["action"], "clarify")
+        self.assertEqual(result["generation"]["mode"], "react")
+        self.assertIn("您之前的工作是怎么结束的？", result["reply"])
+        self.assertNotIn("只接受窗口办理", result["reply"])
+
+    def test_model_stopping_before_evidence_uses_local_fallback(self):
+        class StopsEarly(FakeProvider):
+            def step(self, config, messages, tools):
+                if sum(message["role"] == "tool" for message in messages) == 2:
+                    return {"content": "请到窗口办理。", "tool_calls": []}, {}
+                return super().step(config, messages, tools)
+
+        result = ReactAgent(create_pilot_workflow(), StopsEarly()).run(
+            Session(), "失业保险金能网上办吗？", enabled(),
+        )
+        self.assertEqual(result["generation"]["mode"], "fallback")
+        self.assertEqual(result["action"], "answer")
+        self.assertTrue(result["sources"])
+        self.assertEqual(len(result["trace"]), 2)
+
     def test_tool_budget_failure_falls_back_without_fabricated_success(self):
         class LoopProvider(FakeProvider):
             def step(self, config, messages, tools):
@@ -227,6 +263,41 @@ class AdminHTTPTests(unittest.TestCase):
         self.assertIn("event: result", text)
         self.assertNotIn("test-fixture-key", text)
         self.assertNotIn("reasoning_content", text)
+
+    def test_incremental_chat_supports_100_turns_and_rejects_stale_writes(self):
+        cid = str(uuid.uuid4())
+        for turn in range(1, 101):
+            request = {"conversation_id": cid, "turn": turn, "message": f"第{turn}轮" + "字" * 990}
+            status, _ = self.request("POST", "/api/chat", request)
+            self.assertEqual(status, 200, turn)
+        status, body = self.request("POST", "/api/chat", request)
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["cached"])
+        status, body = self.request("POST", "/api/chat", {**request, "message": "另一个标签页的问题", "stream": True})
+        self.assertEqual(status, 200)
+        self.assertIn('"status": 409', body.decode())
+        self.assertEqual(self.request("POST", "/api/chat", {**request, "turn": 101})[0], 400)
+        status, body = self.request("GET", "/api/conversations/" + cid)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(body)["messages"]), 200)
+        self.assertEqual(self.request("GET", "/api/conversations/" + cid, client={})[0], 404)
+
+    def test_import_accepts_completed_legacy_history_larger_than_chat_limit(self):
+        cid = str(uuid.uuid4())
+        records = [
+            message
+            for turn in range(5)
+            for message in (
+                {"role": "user", "text": f"旧问题 {turn}"},
+                {"role": "assistant", "text": "旧" * 10000},
+            )
+        ]
+        status, body = self.request("POST", "/api/conversations/import", {"id": cid, "messages": records})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["imported"])
+        status, body = self.request("GET", "/api/conversations/" + cid)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["messages"][-1]["text"], records[-1]["text"])
 
 
 if __name__ == "__main__":

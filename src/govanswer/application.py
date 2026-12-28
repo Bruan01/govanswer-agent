@@ -9,6 +9,9 @@ from .react_agent import ReactAgent, decode_state, turn_data
 from .workflow import Session
 
 
+MAX_TURNS = 100
+
+
 class RequestError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -16,10 +19,23 @@ class RequestError(Exception):
 
 
 def validate_messages(messages):
-    if not isinstance(messages, list) or not 1 <= len(messages) <= 100:
-        raise ValueError("messages must contain 1 to 100 user messages")
+    if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_TURNS:
+        raise ValueError(f"messages must contain 1 to {MAX_TURNS} user messages")
     if any(not isinstance(message, str) or not message.strip() or len(message) > 1000 for message in messages):
         raise ValueError("each message must contain 1 to 1000 characters")
+
+
+def chat_input(data):
+    if "message" not in data and "turn" not in data:
+        messages = data.get("messages")
+        validate_messages(messages)
+        return messages, None
+    turn = data.get("turn")
+    if "messages" in data or type(turn) is not int or not 1 <= turn <= MAX_TURNS:
+        raise ValueError(f"turn must be an integer from 1 to {MAX_TURNS} for a single message")
+    messages = [data.get("message")]
+    validate_messages(messages)
+    return messages, turn
 
 
 def validate_id(value):
@@ -54,15 +70,26 @@ class Application:
         with self.lock:
             return self.locks.setdefault(conversation_id, Lock())
 
-    def chat(self, owner, conversation_id, messages, emit=lambda event, data: None):
+    def chat(self, owner, conversation_id, messages, emit=lambda event, data: None, *, turn=None):
         validate_messages(messages)
+        if turn is not None and (len(messages) != 1 or type(turn) is not int or not 1 <= turn <= MAX_TURNS):
+            raise ValueError(f"turn must be an integer from 1 to {MAX_TURNS} for a single message")
         conversation_id = validate_id(conversation_id) if conversation_id else str(uuid.uuid4())
         with self.conversation_lock(conversation_id):
-            if not self.store.create_conversation(conversation_id, owner, messages[0]):
-                raise RequestError(404, "会话不存在，请新建对话。")
+            if turn in (None, 1):
+                if not self.store.create_conversation(conversation_id, owner, messages[0]):
+                    raise RequestError(404, "会话不存在，请新建对话。")
             conversation = self.store.conversation(conversation_id, owner)
+            if conversation is None:
+                raise RequestError(404, "会话不存在，请新建对话。")
             turns = conversation["turns"]
-            saved = [turn["user_text"] for turn in turns]
+            saved = [record["user_text"] for record in turns]
+            if turn is not None:
+                if turn == len(saved) and messages[0] == saved[-1]:
+                    return {**turns[-1]["result"], "conversation_id": conversation_id, "cached": True}
+                if turn != len(saved) + 1:
+                    raise RequestError(409, "当前会话已有新消息，请刷新后继续。")
+                messages = saved + messages
             if len(messages) < len(saved) or messages[:len(saved)] != saved:
                 raise RequestError(409, "当前会话已有新消息，请刷新后继续。")
             if len(messages) == len(saved):
@@ -94,6 +121,12 @@ class Application:
         listing = self.store.list_conversations(owner=owner, limit=1000)
         return {"conversations": [self.client_conversation(self.store.conversation(row["id"], owner))
                                   for row in listing["items"]]}
+
+    def own_conversation(self, owner, conversation_id):
+        conversation = self.store.conversation(validate_id(conversation_id), owner)
+        if conversation is None:
+            raise RequestError(404, "会话不存在。")
+        return self.client_conversation(conversation)
 
     @staticmethod
     def client_conversation(conversation):

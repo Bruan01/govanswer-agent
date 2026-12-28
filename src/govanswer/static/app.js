@@ -58,6 +58,14 @@ function load() {
     state.chats = saved.chats.filter(chat => chat && typeof chat.id === 'string' &&
       Array.isArray(chat.messages) && chat.messages.every(msg => msg &&
       ['user', 'assistant'].includes(msg.role) && typeof msg.text === 'string')).slice(0, 30);
+    for (const chat of state.chats) {
+      if (!chat.synced && chat.messages.some(message => message.role === 'assistant')) {
+        chat.migrationPending = true;
+      }
+      if (chat.messages.at(-1)?.role === 'user') {
+        chat.error ||= '上轮消息尚未完成，可以重新查询。';
+      }
+    }
     state.activeId = state.chats.some(chat => chat.id === saved.activeId) ? saved.activeId : state.chats[0]?.id;
   } catch (_) { /* An invalid stored draft starts as a fresh conversation. */ }
 }
@@ -227,7 +235,12 @@ function renderMessages() {
     });
     wrap.append(execution, dots); list.append(wrap);
   }
-  if (chat?.error) {
+  if (chat?.migrationPending) {
+    const box = node('div', 'error-box', '这段旧会话尚未同步，原记录仍保存在当前标签页。');
+    const retry = node('button', 'retry-button', '重试同步');
+    retry.disabled = state.loading || Boolean(state.pending); retry.onclick = syncHistory;
+    box.append(retry); list.append(box);
+  } else if (chat?.error) {
     const box = node('div', 'error-box', chat.error);
     const retry = node('button', 'retry-button', '重新查询');
     retry.disabled = Boolean(state.pending); retry.onclick = () => requestAnswer(chat);
@@ -240,7 +253,8 @@ function resizeInput() {
   input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px';
   const count = input.value.length;
   $('#char-count').textContent = count > 800 ? `${count}/1000` : '';
-  $('#send-button').disabled = !input.value.trim() || Boolean(state.pending) || state.loading;
+  $('#send-button').disabled = !input.value.trim() || Boolean(state.pending) || state.loading ||
+    Boolean(current()?.migrationPending);
 }
 function render() {
   renderSidebar(); renderMessages();
@@ -250,20 +264,29 @@ function render() {
   resizeInput();
 }
 async function requestAnswer(chat) {
-  if (state.pending) return;
+  const message = chat.messages.at(-1);
+  if (state.pending || chat.migrationPending || message?.role !== 'user') return;
+  const turn = chat.messages.filter(item => item.role === 'user').length;
+  if (turn > 100) {
+    toast('此会话已满 100 轮，请新建对话继续。');
+    return;
+  }
   chat.error = null;
   const controller = new AbortController();
   const pending = { chatId: chat.id, controller, trace: [] };
   state.pending = pending; render();
   const timeout = setTimeout(() => controller.abort(), 780000);
+  let failureStatus;
   try {
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversation_id: chat.id, stream: true,
-        messages: chat.messages.filter(m => m.role === 'user').map(m => m.text) }),
+      body: JSON.stringify({ conversation_id: chat.id, stream: true, turn, message: message.text }),
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error('request failed');
+    if (!response.ok) {
+      failureStatus = response.status;
+      throw new Error('request failed');
+    }
     let data;
     if (response.headers.get('Content-Type')?.includes('text/event-stream')) {
       const reader = response.body.getReader();
@@ -277,7 +300,10 @@ async function requestAnswer(chat) {
           const eventName = block.split('\n').find(line => line.startsWith('event: '))?.slice(7);
           const value = JSON.parse(block.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n'));
           if (eventName === 'result') data = value;
-          else if (eventName === 'error') throw new Error(value.error);
+          else if (eventName === 'error') {
+            failureStatus = value.status;
+            throw new Error(value.error);
+          }
           else if (eventName === 'model_start') pending.label = `模型正在选择下一步动作 · 第 ${value.step} 步`;
           else if (eventName === 'tool_start' || eventName === 'tool_end') {
             const index = pending.trace.findIndex(item => item.step === value.step);
@@ -289,22 +315,54 @@ async function requestAnswer(chat) {
         if (chunk.done) break;
       }
     } else data = await response.json();
-    if (typeof data.reply !== 'string') throw new Error('invalid response');
+    if (typeof data?.reply !== 'string') throw new Error('invalid response');
     chat.messages.push({ role: 'assistant', text: data.reply, data });
     chat.synced = true;
   } catch (_) {
-    if (state.chats.some(item => item.id === chat.id)) chat.error = '这次查询没有完成。你的问题和已知情况已保留，可以重新查询。';
+    if (state.chats.includes(chat)) {
+      chat.error = '这次查询没有完成。你的问题和已知情况已保留，可以重新查询。';
+      if (failureStatus === 409) {
+        try {
+          await refreshConversation(chat, message, turn, controller.signal);
+        } catch (_) {
+          chat.error = '会话已在另一个标签页更新，暂未同步成功。你的问题已保留，可以重试。';
+        }
+      }
+    }
   } finally {
     clearTimeout(timeout);
     if (state.pending === pending) state.pending = null;
     save(); render();
   }
 }
+async function refreshConversation(chat, pendingMessage, turn, signal) {
+  const response = await fetch('/api/conversations/' + encodeURIComponent(chat.id), { signal });
+  if (!response.ok) throw new Error('history unavailable');
+  const remote = await response.json();
+  chat.messages = remote.messages;
+  chat.synced = true;
+  chat.error = null;
+  restorePending(chat, pendingMessage, (turn - 1) * 2, '已同步另一个标签页的消息。请确认上下文后重新查询。');
+}
+
+function restorePending(chat, message, index, error) {
+  if (message?.role !== 'user' || chat.messages[index]?.text === message.text) return;
+  if (chat.messages.length >= 200) {
+    chat.draft = [message.text, chat.draft].filter(Boolean).join('\n\n');
+    toast('会话已满，你的问题已放回输入框。');
+  } else {
+    chat.messages.push(message);
+    chat.error = error;
+  }
+}
+
 async function send(text) {
   text = text.trim();
   if (!text || state.pending || state.loading) return;
   if (text.length > 1000) { toast('请将本轮问题控制在 1000 字以内。'); return; }
   const chat = current();
+  if (chat.migrationPending) { toast('请先重试同步这段旧会话。'); return; }
+  if (chat.messages.at(-1)?.role === 'user') { toast('请先重新查询上一个问题。'); return; }
   if (chat.messages.filter(m => m.role === 'user').length >= 100) { toast('本次对话已满 100 轮，请新建对话继续。'); return; }
   if (!chat.messages.length) chat.title = text.length > 18 ? text.slice(0, 18) + '…' : text;
   chat.messages.push({ role: 'user', text }); chat.draft = ''; save();
@@ -338,31 +396,43 @@ if (!state.chats.length) newChat(); else render();
 setSidebar(!matchMedia('(max-width: 720px)').matches);
 
 async function syncHistory() {
+  state.loading = true;
+  render();
   try {
-    let response = await fetch('/api/conversations');
-    if (!response.ok) throw new Error('history unavailable');
-    let remote = (await response.json()).conversations;
+    const fetchHistory = async () => {
+      const response = await fetch('/api/conversations');
+      if (!response.ok) throw new Error('history unavailable');
+      return (await response.json()).conversations;
+    };
+    let remote = await fetchHistory();
     const known = new Set(remote.map(chat => chat.id));
     let imported = false;
     for (const chat of state.chats.filter(item => item.messages.length && !item.synced && !known.has(item.id))) {
-      const result = await fetch('/api/conversations/import', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: chat.id, messages: chat.messages }) });
-      if (result.ok) imported = true;
+      const completed = chat.messages.at(-1).role === 'user' ? chat.messages.slice(0, -1) : chat.messages;
+      if (!completed.length) continue;
+      const messages = completed.map(({ role, text, data }) => ({
+        role, text, data: data && { case: data.case, sources: data.sources, decision: data.decision },
+      }));
+      chat.migrationPending = true;
+      try {
+        const result = await fetch('/api/conversations/import', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: chat.id, messages }) });
+        if (result.ok) imported = true;
+      } catch (_) { /* Keep the local record and offer a retry. */ }
     }
-    if (imported) remote = (await (await fetch('/api/conversations')).json()).conversations;
+    if (imported) remote = await fetchHistory();
     const cached = new Map(state.chats.map(chat => [chat.id, chat]));
     remote.forEach(chat => {
       chat.synced = true; chat.draft = cached.get(chat.id)?.draft || '';
       const old = cached.get(chat.id);
-      if (old?.messages.at(-1)?.role === 'user' && old.messages.length === chat.messages.length + 1) {
-        chat.messages.push(old.messages.at(-1)); chat.error = old.error || '上轮消息尚未完成，可以重新查询。';
-      }
+      if (old) restorePending(chat, old.messages.at(-1), old.messages.length - 1,
+        old.error || '上轮消息尚未完成，可以重新查询。');
     });
-    state.chats = [...state.chats.filter(chat => !chat.messages.length), ...remote];
+    const synced = new Set(remote.map(chat => chat.id));
+    state.chats = [...state.chats.filter(chat => !synced.has(chat.id) && !chat.synced), ...remote];
     if (!state.chats.some(chat => chat.id === state.activeId)) state.activeId = state.chats[0]?.id;
     if (!state.activeId) newChat();
-    save();
   } catch (_) { toast('历史记录暂未同步，仍可继续咨询。'); }
-  finally { state.loading = false; render(); }
+  finally { state.loading = false; save(); render(); }
 }
 syncHistory();
