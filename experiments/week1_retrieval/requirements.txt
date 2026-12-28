@@ -1,0 +1,2 @@
+numpy>=1.19
+dashscope>=1.26.0
