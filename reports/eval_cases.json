@@ -78,7 +78,7 @@
     {
       "id": "FS-001-D",
       "matter": "FS-001",
-      "note": "事实齐全，但无法提供解除/终止证明",
+      "note": "无法提供解除/终止证明，告知承诺方式未选择",
       "facts": {
         "involuntary_job_loss": true,
         "insurance_months": 18,
@@ -94,7 +94,6 @@
       "gold_required": [
         "MAT-FS-001-01",
         "MAT-FS-001-02",
-        "MAT-FS-001-05",
         "MAT-FS-001-08"
       ]
     },
@@ -217,8 +216,7 @@
       "note": "佛山户籍，15 周岁",
       "facts": {
         "applicant_scope": "foshan_hukou",
-        "age": 15,
-        "within_3_months_of_16": true
+        "age": 15
       },
       "gold_required": [
         "MAT-FS-004-01",
@@ -229,11 +227,10 @@
     {
       "id": "FS-004-M",
       "matter": "FS-004",
-      "note": "佛山户籍，20 周岁，在满16周岁后三个月内申领",
+      "note": "佛山户籍，20 周岁",
       "facts": {
         "applicant_scope": "foshan_hukou",
-        "age": 20,
-        "within_3_months_of_16": true
+        "age": 20
       },
       "gold_required": [
         "MAT-FS-004-01",
@@ -419,7 +416,7 @@
     {
       "id": "FS-010-T3",
       "matter": "FS-010",
-      "note": "就业困难人员，同时也是毕业2年内高校毕业生",
+      "note": "就业困难人员，同时具备毕业生条件，未说明以毕业生身份申请",
       "facts": {
         "employment_difficulty": true,
         "graduate_within_2_years": true,
@@ -429,8 +426,7 @@
       },
       "gold_required": [
         "MAT-FS-010-01",
-        "MAT-FS-010-02",
-        "MAT-FS-010-04"
+        "MAT-FS-010-02"
       ]
     },
     {

@@ -17,6 +17,15 @@ MATERIAL_TEXT = {
 }
 
 
+def _unresolved_facts(expr, facts):
+    if eval_fact(expr, facts) is not None:
+        return set()
+    if expr.get("fact") is not None:
+        return {expr["fact"]}
+    children = [expr["arg"]] if "arg" in expr else expr.get("args", [])
+    return {key for child in children for key in _unresolved_facts(child, facts)}
+
+
 class KnowledgeGraph:
     def __init__(self, entities: List[Dict[str, Any]], relations: List[Dict[str, Any]],
                  summary: Optional[Dict[str, Any]] = None):
@@ -103,6 +112,8 @@ class KnowledgeGraph:
             for key in cond["properties"].get("facts", []):
                 if key not in keys:
                     keys.append(key)
+        if guide == "FS-001":
+            keys.insert(0, "insurance_months")
         result = []
         for key in keys:
             fact = self.entities.get(f"FACT-{key}")
@@ -131,8 +142,8 @@ class KnowledgeGraph:
                 if not isinstance(value, bool):
                     raise ValueError(f"fact {key} must be true/false")
             elif kind == "int":
-                if isinstance(value, bool) or not isinstance(value, int):
-                    raise ValueError(f"fact {key} must be an integer")
+                if type(value) is not int or value < 0:
+                    raise ValueError(f"fact {key} must be a non-negative integer")
             elif kind == "enum":
                 values = [choice["value"] for choice in definition.get("choices", [])]
                 if value not in values:
@@ -146,14 +157,17 @@ class KnowledgeGraph:
     def evaluate(self, matter: str, facts: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         guide = self._resolve_matter(matter)
         matter_entity = self._matters[guide]
-        clean = self._normalise_facts(guide, facts or {})
+        clean = self._normalise_facts(guide, facts)
+        working = dict(clean)
+        if guide == "FS-001" and "insurance_months" in clean:
+            working["insurance_year_met"] = clean["insurance_months"] >= 12
 
         conditions = []
         statuses: Dict[str, Any] = {}
         condition_entities = self._conditions(guide)
         for cond in condition_entities:
             cid = cond["properties"]["condition_id"]
-            value = eval_fact(cond["properties"]["expr"], clean)
+            value = eval_fact(cond["properties"]["expr"], working)
             statuses[cid] = value
             conditions.append({
                 "id": cid,
@@ -161,7 +175,7 @@ class KnowledgeGraph:
                 "label": cond["label"],
                 "status": STATUS_TEXT[value],
                 "status_text": STATUS_CN[STATUS_TEXT[value]],
-                "missing_facts": [key for key in cond["properties"].get("facts", []) if key not in clean],
+                "missing_facts": sorted(_unresolved_facts(cond["properties"]["expr"], working)),
                 "evidence": cond["evidence"],
             })
 
@@ -181,7 +195,7 @@ class KnowledgeGraph:
             triggers = self._trigger_conditions(guide, material["id"])
             trigger_results = []
             for trigger in triggers:
-                trigger_results.append((trigger, eval_fact(trigger["properties"]["expr"], clean)))
+                trigger_results.append((trigger, eval_fact(trigger["properties"]["expr"], working)))
             if trigger_results:
                 if any(result is True for _, result in trigger_results):
                     status = "required"
@@ -225,15 +239,12 @@ class KnowledgeGraph:
 
         # which facts are missing, and why (eligibility first, then notices/triggers)
         missing: Dict[str, Dict[str, Any]] = {}
-        for cond in condition_entities:
-            if statuses.get(cond["properties"]["condition_id"]) is None:
-                cid = cond["properties"]["condition_id"]
-                for key in cond["properties"].get("facts", []):
-                    if key not in clean:
-                        entry = missing.setdefault(key, {"because": [], "labels": [], "kinds": []})
-                        entry["because"].append(cid)
-                        entry["labels"].append(cond["label"])
-                        entry["kinds"].append(cond["properties"]["kind"])
+        for condition in conditions:
+            for key in condition["missing_facts"]:
+                entry = missing.setdefault(key, {"because": [], "labels": [], "kinds": []})
+                entry["because"].append(condition["id"])
+                entry["labels"].append(condition["label"])
+                entry["kinds"].append(condition["kind"])
         next_questions = []
         missing_details = []
         fact_defs = {fact["key"]: fact for fact in self.facts_for_matter(guide)}
@@ -254,7 +265,7 @@ class KnowledgeGraph:
 
         notes: List[str] = []
         violated = [c["id"] for c in conditions if c["kind"] == "eligibility" and c["status"] == "violated"]
-        if violated:
+        if eligibility_value is False and violated:
             notes.append("存在不满足的资格条件（" + "、".join(violated) + "），材料清单仅供参考。")
         if eligibility == "unknown" and not missing:
             notes.append("部分条件无法从原文完全结构化，需人工确认。")
@@ -299,6 +310,7 @@ class KnowledgeGraph:
         changed = []
         added = []
         removed = []
+        pending = []
         for material_id in before_by_id:
             old = before_by_id[material_id]
             new = after_by_id.get(material_id)
@@ -316,8 +328,10 @@ class KnowledgeGraph:
                 })
                 if old["status"] != "required" and new["status"] == "required":
                     added.append(new["name"])
-                if old["status"] == "required" and new["status"] != "required":
+                if old["status"] == "required" and new["status"] == "not_needed":
                     removed.append(new["name"])
+                if old["status"] == "required" and new["status"] == "confirm":
+                    pending.append(new["name"])
         condition_changes = []
         before_cond = {item["id"]: item for item in result_before["conditions"]}
         after_cond = {item["id"]: item for item in result_after["conditions"]}
@@ -345,6 +359,7 @@ class KnowledgeGraph:
             },
             "added": added,
             "removed": removed,
+            "pending": pending,
             "status_changed": changed,
             "condition_changes": condition_changes,
             "materials": result_after["materials"],

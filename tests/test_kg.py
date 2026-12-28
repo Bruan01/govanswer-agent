@@ -41,13 +41,13 @@ class KnowledgeGraphBuildTests(unittest.TestCase):
         self.assertEqual(self.summary["guides"], 12)
         entity_types = self.summary["by_entity_type"]
         self.assertEqual(entity_types["Matter"], 12)
-        self.assertEqual(entity_types["Material"], 57)
+        self.assertEqual(entity_types["Material"], 58)
         self.assertEqual(entity_types["Department"], 5)
         self.assertEqual(entity_types["Channel"], 3)
-        self.assertEqual(entity_types["Condition"], 53)
+        self.assertEqual(entity_types["Condition"], 55)
         rel_types = self.summary["by_relation_type"]
-        self.assertEqual(rel_types["REQUIRES_MATERIAL"], 57)
-        self.assertEqual(rel_types["REQUIRES_CONDITION"], 27)
+        self.assertEqual(rel_types["REQUIRES_MATERIAL"], 58)
+        self.assertEqual(rel_types["REQUIRES_CONDITION"], 29)
         self.assertEqual(rel_types["TRIGGERS_MATERIAL"], 26)
         self.assertEqual(rel_types["HANDLED_BY"], 12)
         self.assertEqual(rel_types["HAS_LEGAL_BASIS"], 204)
@@ -108,7 +108,7 @@ class KnowledgeGraphQueryTests(unittest.TestCase):
         result = self.kg.evaluate("FS-001", {})
         self.assertEqual(result["eligibility"], "unknown")
         keys = {item["key"] for item in result["missing_facts"]}
-        self.assertIn("insurance_months", keys)
+        self.assertIn("insurance_year_met", keys)
         self.assertIn("involuntary_job_loss", keys)
         self.assertTrue(result["next_questions"])
         by_name = {item["name"]: item for item in result["materials"]}
@@ -116,7 +116,7 @@ class KnowledgeGraphQueryTests(unittest.TestCase):
         self.assertEqual(by_name["失业保险待遇申请表"]["status"], "required")
 
     def test_fs001_correction_removes_and_adds_materials(self):
-        changed = dict(FS001_OK, has_termination_document=False)
+        changed = dict(FS001_OK, has_termination_document=False, uses_commitment=True)
         diff = self.kg.diff("FS-001", FS001_OK, changed)
         self.assertEqual(set(diff["added"]), {"广东省社会保险证明事项告知承诺书（失业保险申领）"})
         self.assertEqual(set(diff["removed"]), {"解除或终止劳动关系证明材料"})

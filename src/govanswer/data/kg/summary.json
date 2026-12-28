@@ -1,30 +1,30 @@
 {
   "guides": 12,
-  "entity_count": 385,
-  "relation_count": 425,
+  "entity_count": 392,
+  "relation_count": 434,
   "by_entity_type": {
-    "Fact": 51,
+    "Fact": 55,
     "Matter": 12,
     "Department": 5,
     "Channel": 3,
-    "Material": 57,
-    "Condition": 53,
+    "Material": 58,
+    "Condition": 55,
     "LegalBasis": 204
   },
   "by_relation_type": {
     "HANDLED_BY": 12,
     "AVAILABLE_VIA": 26,
-    "REQUIRES_MATERIAL": 57,
-    "REQUIRES_CONDITION": 27,
-    "USES_FACT": 73,
+    "REQUIRES_MATERIAL": 58,
+    "REQUIRES_CONDITION": 29,
+    "USES_FACT": 79,
     "TRIGGERS_MATERIAL": 26,
     "HAS_LEGAL_BASIS": 204
   },
   "per_matter": {
     "FS-001": {
       "matter_id": "M-FS-001",
-      "materials": 10,
-      "conditions": 3,
+      "materials": 11,
+      "conditions": 4,
       "triggers": 7
     },
     "FS-002": {
@@ -72,7 +72,7 @@
     "FS-009": {
       "matter_id": "M-FS-009",
       "materials": 6,
-      "conditions": 1,
+      "conditions": 2,
       "triggers": 4
     },
     "FS-010": {
@@ -108,6 +108,5 @@
     "FS-011",
     "FS-012"
   ],
-  "out_dir": "E:\\Python_Code\\govanswer-agent\\src\\govanswer\\data\\kg",
-  "source_dir": "E:\\Python_Code\\govanswer-agent\\src\\govanswer\\data\\kg\\source"
+  "source_dir": "source"
 }

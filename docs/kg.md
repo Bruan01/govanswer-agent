@@ -5,8 +5,8 @@
 | 文件 | 说明 |
 | --- | --- |
 | `src/govanswer/data/kg/source/FS-*.json` | 12 份指南原始 JSON（从 `E:\study\政务模型\foshan-week1\source\json` 复制而来） |
-| `src/govanswer/data/kg/entities.jsonl` | 实体（385 个：12 Matter、5 Department、3 Channel、57 Material、53 Condition、51 Fact、204 LegalBasis） |
-| `src/govanswer/data/kg/relations.jsonl` | 关系（425 条） |
+| `src/govanswer/data/kg/entities.jsonl` | 实体（392 个：12 Matter、5 Department、3 Channel、58 Material、55 Condition、55 Fact、204 LegalBasis） |
+| `src/govanswer/data/kg/relations.jsonl` | 关系（434 条） |
 | `src/govanswer/data/kg/schema.json` | 实体/关系类型说明 |
 | `src/govanswer/data/kg/summary.json` | 构建统计（按类型、按事项） |
 | `src/govanswer/kg/rules.py` | 人工整理的事实、资格条件、材料触发规则 |
@@ -120,6 +120,25 @@ govanswer kg diff FS-001 --before-file examples/kg/fs001_complete.json \
 - 材料清单的 `need_level` 仍保留原文的 必要/非必要/容缺后补，但最终状态由触发条件决定；
 - 资格不满足（`not_eligible`）时，查询仍会输出条件材料并附提示“仅供参考”，不会把材料状态强制改成“不需要”。
 
+## 两项试点的 v1 接口
+
+`govanswer.kg.evaluate_case(request)` 接收 `api_version="1"`、
+`snapshot_id="foshan-week1-20261221"`、`region_code="440607"`、
+`matter_id`、`guide_version`、`goal` 及当前 `facts`。
+FS-001 用版本 50，FS-002 用版本 13。返回状态、条件、材料、本目标的缺失事实
+和知识缺口。证据返回指南版本、官方链接及共用正文行号。
+
+| 事项 | 两项试点已核对接口 | 仍须人工核实的示例 |
+| --- | --- | --- |
+| FS-001 | 资格、材料、办理方式、办理地点、代办、解除证明、支付资料 | 退役军人材料的具体适用条件 |
+| FS-002 | 资格、材料、办理方式、办理地点、亲子鉴定 | 无法取得母亲委托书时的替代办理方式 |
+| 其他十项 | 独立 `kg query` 提供结构化规则与原始字段证据 | v1 按目标查询、行号映射和独立业务案例仍待验收 |
+
+同一会话的 FS-002 `application_actor` 在边界映射为图谱内部办理人字段。
+FS-001 同时收到月数和满一年标记时，以月数重算。只有满一年标记时保留明确已知结果。
+原始 FS-001 材料第 6 项拆成支付资料和高风险证明，二者保留相同来源材料编号。
+网页仍通过现有 pilot 适配器运行，接入此规则接口和组员检索是后续联调。
+
 ## 10. 关系图可视化
 
 ```bash
@@ -144,6 +163,6 @@ govanswer kg eval --out reports
 - 指标：材料集合的 micro/macro Precision/Recall/F1、完全匹配率、变化材料的增删 F1 与完全正确率；
 - 产物：`reports/comparison.md`、`comparison.csv`、`comparison_pairs.csv`、`test_cases.md`、`test_cases.csv`、`test_pairs.csv`、`eval_cases.json`。
 
-当前结果（micro F1）：原文直取（全部）0.748，原文直取（必要）0.810，图谱推理 1.000；增删正确率 0% vs 0% vs 100%（14/14）。
+当前回归集的材料 micro F1 为 0.725（原文全部）、0.818（原文必要）和 1.000（图谱）。材料变更完全匹配为 1/14、1/14 和 14/14。
 
 **重要限制**：金标与规则由同一作者依据同一份指南整理（同源偏差），图谱的 100% 只说明“规则与金标一致”，不代表对其他表述/事项的泛化能力；报告里已写明该局限，建议后续加第二标注者或留出盲测。

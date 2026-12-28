@@ -7,5 +7,6 @@ source field used to derive it.
 
 from .query import KnowledgeGraph
 from .build import build_kg
+from .contract import evaluate_case
 
-__all__ = ["KnowledgeGraph", "build_kg"]
+__all__ = ["KnowledgeGraph", "build_kg", "evaluate_case"]

@@ -273,37 +273,47 @@ class _Builder:
         rules = RULES.get(guide_id, {})
         material_ids: Dict[str, str] = {}
         for ordinal, material in enumerate(data.get("AUDIT_MATERIAL") or [], 1):
-            name = material.get("MATERIAL_NAME") or ""
-            material_id = f"MAT-{guide_id}-{ordinal:02d}"
-            material_ids[name] = material_id
-            material_props = {
-                "guide": guide_id,
-                "ordinal": ordinal,
-                "name": name,
-                "need_level": material.get("IS_NEED_TEXT"),
-                "material_type": material.get("MATERIAL_TYPE_TEXT"),
-                "source_type": material.get("SOURCE_TYPE_TEXT"),
-                "accept_standard": material.get("ACCEPT_STAND"),
-                "remark": material.get("REMARK"),
-                "fill_explian": material.get("FILL_EXPLIAN"),
-                "material_id": material.get("MATERIALID"),
-                "trigger_ids": [t["id"] for t in rules.get("conditions", [])
-                                if t.get("kind") == "material_trigger" and t.get("material") == name],
-            }
-            evidence = [self.evidence(guide_id, f"AUDIT_MATERIAL[{ordinal}].MATERIAL_NAME")]
-            for field_name in ("ACCEPT_STAND", "REMARK", "FILL_EXPLIAN"):
-                if material.get(field_name):
-                    evidence.append(self.evidence(guide_id, f"AUDIT_MATERIAL[{ordinal}].{field_name}"))
-            self.add_entity({
-                "id": material_id,
-                "type": "Material",
-                "label": name,
-                "properties": material_props,
-                "evidence": evidence,
-            })
-            self.add_relation("REQUIRES_MATERIAL", matter_id, material_id, evidence,
-                              {"need_level": material.get("IS_NEED_TEXT")})
-            self._matters[guide_id]["materials"] += 1
+            source_material_id = f"MAT-{guide_id}-{ordinal:02d}"
+            parts = [(source_material_id, material.get("MATERIAL_NAME") or "", None)]
+            if guide_id == "FS-001" and ordinal == 6:
+                parts = [
+                    (source_material_id, "申请人银行存折或借记卡", "需提供申请人本人的银行存折、借记卡"),
+                    (source_material_id + "-risk", "高风险情形下的劳动关系证明资料", "证明劳动关系存续的相关有效材料"),
+                ]
+            for material_id, name, quote in parts:
+                material_ids[name] = material_id
+                material_props = {
+                    "guide": guide_id,
+                    "ordinal": ordinal,
+                    "source_material_id": source_material_id,
+                    "name": name,
+                    "need_level": material.get("IS_NEED_TEXT"),
+                    "material_type": material.get("MATERIAL_TYPE_TEXT"),
+                    "source_type": material.get("SOURCE_TYPE_TEXT"),
+                    "accept_standard": material.get("ACCEPT_STAND"),
+                    "remark": material.get("REMARK"),
+                    "fill_explian": material.get("FILL_EXPLIAN"),
+                    "material_id": material.get("MATERIALID"),
+                    "trigger_ids": [t["id"] for t in rules.get("conditions", [])
+                                    if t.get("kind") == "material_trigger" and t.get("material") == name],
+                }
+                if quote:
+                    evidence = [self.evidence(guide_id, f"AUDIT_MATERIAL[{ordinal}].ACCEPT_STAND", quote)]
+                else:
+                    evidence = [self.evidence(guide_id, f"AUDIT_MATERIAL[{ordinal}].MATERIAL_NAME")]
+                    for field_name in ("ACCEPT_STAND", "REMARK", "FILL_EXPLIAN"):
+                        if material.get(field_name):
+                            evidence.append(self.evidence(guide_id, f"AUDIT_MATERIAL[{ordinal}].{field_name}"))
+                self.add_entity({
+                    "id": material_id,
+                    "type": "Material",
+                    "label": name,
+                    "properties": material_props,
+                    "evidence": evidence,
+                })
+                self.add_relation("REQUIRES_MATERIAL", matter_id, material_id, evidence,
+                                  {"need_level": material.get("IS_NEED_TEXT")})
+                self._matters[guide_id]["materials"] += 1
 
         # --- conditions & triggers
         for condition in rules.get("conditions", []):
@@ -338,6 +348,8 @@ class _Builder:
                 self.add_relation("REQUIRES_CONDITION", matter_id, cid_entity, evidence,
                                   {"kind": kind})
 
+            if cid == "FS-001-C1":
+                facts = [*facts, "insurance_months"]  # 输入月数时，在查询时确定是否满一年。
             for fact_key in facts:
                 if fact_key not in FACTS:
                     raise ValueError(f"{cid}: unknown fact {fact_key}")
@@ -440,6 +452,8 @@ def build_kg(source_dir: Optional[str] = None, out_dir: Optional[str] = None) ->
     package_dir = Path(__file__).resolve().parent.parent
     out = Path(out_dir) if out_dir else package_dir / "data" / "kg"
     src = Path(source_dir) if source_dir else out / "source"
+    if source_dir is None and not src.is_dir():
+        src = package_dir / "data" / "kg" / "source"
     if not src.is_dir():
         raise FileNotFoundError(
             f"source directory not found: {src}; pass --source pointing at the 12 guide JSON files"
@@ -466,7 +480,6 @@ def build_kg(source_dir: Optional[str] = None, out_dir: Optional[str] = None) ->
         for rel in builder.relations:
             handle.write(json.dumps(rel, ensure_ascii=False) + "\n")
     (out / "schema.json").write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=2), encoding="utf-8")
-    summary["out_dir"] = str(out)
-    summary["source_dir"] = str(copied)
+    summary["source_dir"] = "source"
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary

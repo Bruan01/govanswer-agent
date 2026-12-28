@@ -84,7 +84,11 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     data = load_eval_cases(cases_path)
     cases = data.get("cases") or []
     pairs = data.get("change_pairs") or []
+    if not cases:
+        raise ValueError("评测至少需要一个案例")
     by_case = {case["id"]: case for case in cases}
+    matter_count = len({case["matter"] for case in cases})
+    cases_label = "自定义案例文件" if cases_path else "`src/govanswer/data/kg/eval_cases.json`"
     material_names = {entity["id"]: entity["label"] for entity in kg.entities.values()
                       if entity["type"] == "Material"}
     matter_names = {matter["guide"]: matter["name"] for matter in kg.list_matters()}
@@ -168,7 +172,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     with (out / "comparison.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         fields = ["case_id", "matter", "method", "pred", "gold", "tp", "fp", "fn",
                   "precision", "recall", "f1", "exact"]
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for row in case_rows:
             writer.writerow(row)
@@ -177,7 +181,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     with (out / "comparison_pairs.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         fields = ["pair_id", "matter", "changed_facts", "method", "tp", "fp", "fn", "precision",
                   "recall", "f1", "exact", "gold_added", "gold_removed", "pred_added", "pred_removed", "note"]
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for row in pair_rows:
             writer.writerow(row)
@@ -185,7 +189,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     # test cases csv
     with (out / "test_cases.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         fields = ["case_id", "matter", "matter_name", "note", "facts", "gold_required", "gold_required_names"]
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for case in cases:
             writer.writerow({
@@ -197,15 +201,15 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
             })
     with (out / "test_pairs.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         fields = ["pair_id", "matter", "before", "after", "changed_facts", "note"]
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for pair in pairs:
-            writer.writerow({**pair, "changed_facts": ",".join(pair.get("changed_facts", []))})
+            writer.writerow({**pair, "pair_id": pair["id"], "changed_facts": ",".join(pair.get("changed_facts", []))})
     (out / "eval_cases.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # human-readable markdown test cases
     md_test = ["# 测试案例（金标）", "",
-               f"- 案例：{len(cases)} 个（覆盖 12 个事项）；对比对：{len(pairs)} 个",
+               f"- 案例：{len(cases)} 个（覆盖 {matter_count} 个事项）；对比对：{len(pairs)} 个",
                "- 金标定义：在给出的完整事实下，依据指南原文整理的『确定需要』材料集合；不含『待确认』材料。",
                "", "## 1. 案例", "",
                "| 案例 | 事项 | 说明 | 输入事实 | 金标确定材料 |",
@@ -268,8 +272,8 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     lines.append(f"- 图谱规模：{counts.get('Matter', 0)} 个事项、{counts.get('Material', 0)} 份材料、"
                  f"{counts.get('Condition', 0)} 条条件/触发、{counts.get('Fact', 0)} 个事实字段、"
                  f"{counts.get('LegalBasis', 0)} 条法律依据；平均每案例确定材料 {overall['kg']['mean_gold']:.1f} 份")
-    lines.append(f"- 测试集：{len(cases)} 个完整事实案例（覆盖 12 个事项）、{len(pairs)} 个「只改一个事实」的对比对")
-    lines.append("- 金标来源：`src/govanswer/data/kg/eval_cases.json`（人工依据指南原文整理；"
+    lines.append(f"- 测试集：{len(cases)} 个完整事实案例（覆盖 {matter_count} 个事项）、{len(pairs)} 个「只改一个事实」的对比对")
+    lines.append(f"- 金标来源：{cases_label}（"
                  "材料以 `MAT-<事项>-<序号>` 标识）")
     lines.append("- 生成命令：`govanswer kg eval`（无随机性，可复现）\n")
     lines.append("## 1. 方法\n")
@@ -305,6 +309,9 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     lines.append("| 方法 | 变化材料 micro P | 变化材料 micro R | 变化材料 micro F1 | 增删完全正确率 |")
     lines.append("| --- | ---: | ---: | ---: | ---: |")
     for method, label in METHODS:
+        if not pairs:
+            lines.append(f"| {label} | — | — | — | — |")
+            continue
         rows = [row for row in pair_rows if row["method"] == method]
         micro = _micro(rows)
         exact = sum(1 for row in rows if row["exact"]) / max(1, len(rows))
@@ -314,6 +321,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     lines.append("| 对 | 事项 | 改动 | 金标增加 | 金标减少 | 图谱增删是否一致 |")
     lines.append("| --- | --- | --- | --- | --- | --- |")
     kg_pair_exact = {row["pair_id"]: row["exact"] for row in pair_rows if row["method"] == "kg"}
+    pair_score = f"{sum(kg_pair_exact.values())}/{len(pairs)}" if pairs else "无对比对"
     for pair in pairs:
         before, after = by_case[pair["before"]], by_case[pair["after"]]
         gb, ga = set(before["gold_required"]), set(after["gold_required"])
@@ -332,8 +340,8 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
             extra = "、".join(_short(material_names.get(mid, mid)) for mid in item["extra"]) or "—"
             lines.append(f"| {item['case_id']} | {miss} | {extra} |")
     else:
-        lines.append("在本测试集上，图谱推理的「确定需要」材料集合与金标 **全部一致**（30/30），"
-                     "且 14 个对比对的增删也全部正确。")
+        lines.append(f"图谱推理的确定材料集合与金标一致（{len(cases)}/{len(cases)}）。")
+    lines.append(f"材料变更完全匹配：{pair_score}。")
     lines.append("")
     for index, (method, label) in enumerate((("direct_all", "原文直取（全部材料）"),
                                              ("direct_necessary", "原文直取（仅必要材料）")), start=2):
@@ -353,12 +361,12 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
                  "只在特定条件下才需要；原文直取无法区分，全部返回时产生大量误列。")
     lines.append("- **「必要」标记不等于「这次一定需要」**：如 FS-008 的「双人合影照片」与「单人证件照片」在原文里都是「必要」，"
                  "但补领结婚证只需要前者、补领离婚证只需要后者。")
-    lines.append("- **「非必要」也可能是确定需要**：如 FS-001 无法提供解除证明时，「告知承诺书」是「非必要」材料，"
+    lines.append("- **「非必要」也可能是确定需要**：如 FS-001 无法提供解除证明且选择告知承诺方式时，"
                  "却因条件触发而成为确定需要；仅按原文「必要」直取会漏掉它。")
-    lines.append("- **改动一个事实后的材料增删**：原文直取是静态清单，任何事实变化下增删都为空（正确率 0%）；"
+    lines.append("- **改动一个事实后的材料增删**：原文直取是静态清单，事实变化时预测增删为空；"
                  "图谱推理把触发条件重新求值，能准确给出增加/减少。\n")
     lines.append("### 5.5 实验局限\n")
-    lines.append("- **同源偏差**：金标与规则均由同一作者依据同一份指南整理。图谱的 100% 说明「规则与金标一致」，"
+    lines.append("- **同源偏差**：金标与规则均由同一作者依据同一份指南整理。默认案例的匹配率仅反映规则与金标的一致程度，"
                  "并不代表对其他表述、其他事项或新版本的泛化能力；若用于论文，建议引入第二标注者、留出部分事项做盲测，"
                  "或改用独立抽取的测试集。")
     lines.append("- **指标范围**：本对比只考察「确定需要」材料集合；材料三态中的「待确认 / 不需要」没有单独计分，"
@@ -377,7 +385,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
     lines.append("| 与用户事实的关系 | 无关；任何事实下结果相同 | 对每个条件求值，结果随事实变化 |")
     lines.append(f"| {len(cases)} 案例完全匹配率 | {_pct(overall['direct_all']['exact_rate'])} / "
                  f"{_pct(overall['direct_necessary']['exact_rate'])} | {_pct(kg_overall['exact_rate'])} |")
-    lines.append("| 改一个事实 | 无变化（增删正确率 0%） | 自动重算（14/14 正确） |")
+    lines.append(f"| 改变事实 | 固定清单 | 重算材料（{pair_score}） |")
     lines.append("| 事实缺失 | 无法表达 | 三值「待确认」+ 追问问题 |")
     lines.append(f"| 建模成本 | 低（直接列清单） | 中（需整理条件/事实/触发；本图有 "
                  f"{counts.get('Condition', 0)} 条条件/触发、{counts.get('Fact', 0)} 个事实） |")
@@ -388,7 +396,7 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
                  "「事实 → 条件 → 材料」，在给定事实后重新求值。例如：\n")
     lines.append("- FS-008 的「双人合影照片（补领结婚证）」和「单人证件照片（补领离婚证）」在原文中都是「必要」，"
                  "但两者互斥；按原文取材料必然多列一张。")
-    lines.append("- FS-001 的「广东省社会保险证明事项告知承诺书」是「非必要」，但在无法提供解除/终止证明时，"
+    lines.append("- FS-001 的「广东省社会保险证明事项告知承诺书」是「非必要」，但在无法提供解除/终止证明且选择告知承诺时，"
                  "它变成确定需要的替代材料；只取「必要」会漏。")
     lines.append("- FS-009 的材料随「2026-01-01 前/后」变化（信息采集表 ↔ 《佛山市生育保险信息采集表》）；"
                  "FS-012 的三条入户路径对应不同的材料组合。")
@@ -407,8 +415,8 @@ def run_evaluation(kg: KnowledgeGraph, cases_path: Optional[str] = None,
                  "因此系统能说明「这份材料是必须的，还是视情况才要」，而不是只给一张清单。")
     lines.append("2. **三值逻辑与主动追问**：用户事实缺失时输出「待确认」和 missing_facts / next_questions，"
                  "而不是把「不知道」当成「否」；例如 FS-001 中未回答是否委托他人时，个人委托书会保持「待确认」。")
-    lines.append("3. **条件变化后的增删传播**：diff 在改一个事实后重新求值，给出 added / removed / status_changed 及原因；"
-                 "14 个对比对全部正确（14/14）。")
+    lines.append("3. **条件变化后的材料变化**：diff 重算后给出 added / removed / pending / status_changed。"
+                 f"本次评测的增删完全匹配为 {pair_score}。")
     lines.append("4. **多分支与互斥**：FS-002 的机构内/外出生、FS-008 的结婚证/离婚证、FS-012 的三条入户路径、"
                  "FS-010 的就业困难人员/高校毕业生，都能用 AND/OR 表达式和枚举事实表示，并在查询时按事实走不同分支。")
     lines.append("5. **可追溯、可审计**：每条实体/关系带 evidence（指南编号、版本、字段路径、原文引文）；"

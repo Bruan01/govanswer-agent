@@ -2,9 +2,9 @@
 P-01,FS-001,application_actor,direct_all,0,0,2,0.0,0.0,0.0,False,"MAT-FS-001-07,MAT-FS-001-09",,,,本人办理 → 委托他人代办
 P-01,FS-001,application_actor,direct_necessary,0,0,2,0.0,0.0,0.0,False,"MAT-FS-001-07,MAT-FS-001-09",,,,本人办理 → 委托他人代办
 P-01,FS-001,application_actor,kg,2,0,0,1.0,1.0,1.0,True,"MAT-FS-001-07,MAT-FS-001-09",,"MAT-FS-001-07,MAT-FS-001-09",,本人办理 → 委托他人代办
-P-02,FS-001,has_termination_document,direct_all,0,0,2,0.0,0.0,0.0,False,MAT-FS-001-05,MAT-FS-001-04,,,能提供解除证明 → 无法提供
-P-02,FS-001,has_termination_document,direct_necessary,0,0,2,0.0,0.0,0.0,False,MAT-FS-001-05,MAT-FS-001-04,,,能提供解除证明 → 无法提供
-P-02,FS-001,has_termination_document,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-001-05,MAT-FS-001-04,MAT-FS-001-05,MAT-FS-001-04,能提供解除证明 → 无法提供
+P-02,FS-001,has_termination_document,direct_all,0,0,1,0.0,0.0,0.0,False,,MAT-FS-001-04,,,能提供解除证明 → 无法提供
+P-02,FS-001,has_termination_document,direct_necessary,0,0,1,0.0,0.0,0.0,False,,MAT-FS-001-04,,,能提供解除证明 → 无法提供
+P-02,FS-001,has_termination_document,kg,1,0,0,1.0,1.0,1.0,True,,MAT-FS-001-04,,MAT-FS-001-04,能提供解除证明 → 无法提供
 P-03,FS-001,card_usable,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-06,,,,社保卡可用 → 不可用
 P-03,FS-001,card_usable,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-001-06,,,,社保卡可用 → 不可用
 P-03,FS-001,card_usable,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-001-06,,MAT-FS-001-06,,社保卡可用 → 不可用
@@ -29,9 +29,9 @@ P-09,FS-008,cert_type,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-008-05,MAT-FS-008-04,MAT-
 P-10,FS-009,event_date_period,direct_all,0,0,2,0.0,0.0,0.0,False,MAT-FS-009-01,MAT-FS-009-03,,,2026-01-01 后 → 之前
 P-10,FS-009,event_date_period,direct_necessary,0,0,2,0.0,0.0,0.0,False,MAT-FS-009-01,MAT-FS-009-03,,,2026-01-01 后 → 之前
 P-10,FS-009,event_date_period,kg,2,0,0,1.0,1.0,1.0,True,MAT-FS-009-01,MAT-FS-009-03,MAT-FS-009-01,MAT-FS-009-03,2026-01-01 后 → 之前
-P-11,FS-010,graduate_within_2_years,direct_all,0,0,1,0.0,0.0,0.0,False,MAT-FS-010-04,,,,非高校毕业生 → 毕业2年内高校毕业生
-P-11,FS-010,graduate_within_2_years,direct_necessary,0,0,1,0.0,0.0,0.0,False,MAT-FS-010-04,,,,非高校毕业生 → 毕业2年内高校毕业生
-P-11,FS-010,graduate_within_2_years,kg,1,0,0,1.0,1.0,1.0,True,MAT-FS-010-04,,MAT-FS-010-04,,非高校毕业生 → 毕业2年内高校毕业生
+P-11,FS-010,graduate_within_2_years,direct_all,0,0,0,1.0,1.0,1.0,True,,,,,非高校毕业生 → 毕业2年内高校毕业生
+P-11,FS-010,graduate_within_2_years,direct_necessary,0,0,0,1.0,1.0,1.0,True,,,,,非高校毕业生 → 毕业2年内高校毕业生
+P-11,FS-010,graduate_within_2_years,kg,0,0,0,1.0,1.0,1.0,True,,,,,非高校毕业生 → 毕业2年内高校毕业生
 P-12,FS-011,need_employment_certificate_book,direct_all,0,0,1,0.0,0.0,0.0,False,,MAT-FS-011-02,,,需打印证书 → 不需
 P-12,FS-011,need_employment_certificate_book,direct_necessary,0,0,1,0.0,0.0,0.0,False,,MAT-FS-011-02,,,需打印证书 → 不需
 P-12,FS-011,need_employment_certificate_book,kg,1,0,0,1.0,1.0,1.0,True,,MAT-FS-011-02,,MAT-FS-011-02,需打印证书 → 不需
