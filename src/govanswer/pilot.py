@@ -2,9 +2,9 @@
 
 from importlib.resources import files
 import json
-import re
 from typing import Optional
 
+from .interpreter import interpret_pending_matter, interpret_turn_for_workflow
 from .workflow import (
     Assessment, Case, Evidence, Interpretation, Question, Reference, Statement, Workflow,
 )
@@ -19,208 +19,9 @@ MATERNAL_AUTHORIZATION = Reference(53, 57)
 PATERNITY = Reference(41, 45)
 
 
-def _quantity(value: str) -> int:
-    if value.isascii():
-        return int(value)
-    digits = "零一二三四五六七八九"
-    value = value.replace("两", "二").replace("〇", "零")
-    if "十" in value:
-        tens, units = value.split("十")
-        return 10 * (digits.index(tens) if tens else 1) + (digits.index(units) if units else 0)
-    return digits.index(value)
-
-
-def _duration(text: str) -> Optional[int]:
-    number = "[0-9]{1,2}|[零一二两三四五六七八九]?[十][一二三四五六七八九]?|[一二两三四五六七八九]"
-    match = re.search(
-        rf"(?:(?P<years>{number})\s*年(?:(?P<half>半)|(?P<extra>{number})\s*个?月)?"
-        rf"|(?P<months>{number})\s*个?月)(?!龄)", text,
-    )
-    if not match:
-        return None
-    years, months = match["years"], match["months"] or match["extra"]
-    return 12 * (_quantity(years) if years else 0) + (_quantity(months) if months else 0) + (6 if match["half"] else 0)
-
-
-def _set_flags(facts: dict, text: str, flags) -> None:
-    # Split explicit clauses in order so "没登记，后来办了" takes the latest value.
-    for clause in re.split(r"[，。；、！？,;]", text):
-        if re.search(r"不(?:知道|记得|确定)|记不清|没查到", clause):
-            continue
-        for field, negative, positive in flags:
-            if negative and re.search(negative, clause):
-                facts[field] = False
-            elif re.search(positive, clause):
-                facts[field] = True
-
-
-def _employment_facts(text: str, pending: Optional[str]) -> dict:
-    facts = {}
-    _set_flags(facts, text, [
-        ("involuntary_job_loss", r"(?<!不是)(?<!没有)自己(?:主动)?辞职|(?<!不是)主动离职|本人提出辞职",
-         r"(?:单位|公司|老板).{0,8}(?:裁员|不续签|不再续签|辞退|解除)|被(?:裁员|辞退|公司辞退)"),
-        ("unemployment_registered", r"还没登记|没(?:有|去)?(?:办|做)(?:了)?(?:失业)?登记|未(?:办理)?失业登记",
-         r"(?:办|做)(?:好|完|了)(?:失业)?登记|已(?:经)?(?:(?:办理?|做)(?:了)?(?:失业)?)?登记|(?:失业)?登记(?:已经)?办(?:好|完)?了"),
-        ("seeking_work", r"不(?:打算|想|准备|在)找工作|没有求职(?:要求|打算)?|暂时不找工作",
-         r"(?:正在|还在|一直在|也在|在|打算|准备|想)找工作|有求职(?:要求|打算)|正在求职"),
-        ("has_remaining_benefit_period", r"(?<!没)(?<!没有)(?<!未)领完了|(?:期限|以前|之前|上次).{0,8}(?<!没)(?<!未)用完|没有剩余|没有可领",
-         r"还没领完|还(?:能|可|可以)领.{0,8}个?月|还有(?:剩余)?(?:失业金|可领|领取期限)|还剩.{0,8}个?月"),
-        ("has_termination_document", r"拿不到.{0,8}(?:解除|终止)证明|(?:解除|终止)证明.{0,5}(?:找不到|没开|没有)|没有.{0,6}(?:解除|终止)证明",
-         r"(?:解除|终止)证明.{0,6}(?:拿到|在手|已经有)|(?:拿到|有).{0,8}(?:解除|终止)证明"),
-    ])
-    if re.search(r"(?:没|未|不|不足|不到)满?一年|不够一年", text) and (
-        pending in ("insurance_months", "has_remaining_benefit_period") or "缴" in text or "交" in text
-    ):
-        facts.update(insurance_months=None, insurance_year_met=False)
-    for clause in re.split(r"[，。；、！？,;]", text):
-        payment = re.search(r"(?:累计|总共)?(?:缴(?:纳|费)?|交)(?:了|满)?\s*", clause)
-        if payment:
-            duration = _duration(clause[payment.end():])
-        elif pending == "insurance_months" and re.match(r"^(?:有|满|就|才|只有|已经)?[0-9一二两三四五六七八九十]", clause):
-            duration = _duration(clause)
-        else:
-            duration = None
-        if duration is not None and not re.search(r"[吗么？?]|没满|不到|不满|最多|不确定", clause):
-            facts.update(insurance_months=duration, insurance_year_met=duration >= 12)
-    if re.search(r"(?:社保卡|卡).{0,10}(?:挂失|补办|制卡中|未激活|没激活)", text):
-        facts["card_usable"] = False
-    if re.search(r"(?:社保卡|卡)(?:是|已|现在)?(?:可以正常用|正常|已激活|激活了)", text):
-        facts["card_usable"] = True
-    if re.search(r"灵活就业.{0,8}(?:参保|身份|缴)", text):
-        facts["insurance_type"] = "flexible"
-    elif re.search(r"(?:公司|单位)(?:给我|代我|为我)?(?:参保|缴费)", text):
-        facts["insurance_type"] = "employee"
-    if re.search(r"(?:最后|上家|末家).{0,24}(?:三水|佛山三水)|(?:三水|佛山三水).{0,16}给我参保", text):
-        facts["last_insured_region"] = "佛山市三水区"
-    elif pending == "last_insured_region":
-        if re.search(r"三水", text):
-            facts["last_insured_region"] = "佛山市三水区"
-        elif re.search(r"外地|其他地区|省外|广州|深圳|禅城|顺德|南海|高明", text):
-            facts["last_insured_region"] = "其他地区"
-    if re.search(r"代办|代领|替.{0,7}(?:办|领)|帮.{0,7}(?:办|领)|委托|让.{0,7}(?:办|领)", text):
-        facts["application_actor"] = "delegate"
-    if re.search(r"本人(?:去|申请|办|领)|自己(?:去|申请|办|领)|亲自(?:去|办理|申领)", text):
-        facts["application_actor"] = "self"
-    return facts
-
-
-def _birth_facts(text: str, pending: Optional[str]) -> dict:
-    facts = {}
-    if re.search(r"在家.{0,5}(?:出生|生的|生了)|助产机构外|院外出生|医院外出生|家里出生", text):
-        facts["birth_setting"] = "outside"
-    elif re.search(r"医院.{0,11}(?:出生|生的|分娩)|助产机构内|助产医院|院内出生", text) or (
-        pending == "birth_setting" and "医院" in text
-    ):
-        facts["birth_setting"] = "facility"
-    _set_flags(facts, text, [
-        ("qualified_birth_facility", r"(?:没有|没|无|不具备)(?:助产)?资质",
-         r"有助产资质|具有助产.{0,8}资质|正规的助产|有资质的助产|医院(?:也|确实)?有资质"),
-        ("mother_info_verifiable", r"母亲.{0,10}(?:无法|没法|不能)核实|(?:无法|没法|不能)核实.{0,8}(?:母亲|孩子妈妈)",
-         r"母亲.{0,8}(?:可以|能)核实|(?:能|可以)核实.{0,8}母亲"),
-        ("has_authorization", r"拿不到.{0,8}委托书|没有.{0,5}委托书",
-         r"(?:有|拿到|已写).{0,6}委托书"),
-    ])
-    if re.search(r"孩子(?:母亲|妈妈).{0,7}(?:本人|自己|亲自)|我是孩子(?:母亲|妈妈)", text):
-        facts["application_actor"] = "mother"
-    if re.search(r"(?:孩子|我(?:是)孩子)?(?:父亲|爸爸).{0,8}(?:来|申|去|自己|亲自).{0,5}(?:领|办|证明)|我是孩子爸爸", text):
-        facts["application_actor"] = "father"
-    if re.search(r"(?:姨妈|姐姐|家人|亲友|别人|其他人).{0,6}(?:代领|代办|去领|替)", text):
-        facts["application_actor"] = "delegate"
-    if re.search(r"父母.{0,6}(?:都齐|齐全|都有|都能提供)|双方信息齐", text) or (
-        pending == "missing_parent_info" and re.search(r"^(?:都齐|都有|齐全|都能提供)", text)
-    ):
-        facts["missing_parent_info"] = "none"
-    elif re.search(r"(?:父亲|爸爸).{0,6}(?:没填|未提供)|缺.{0,4}父亲信息", text):
-        facts["missing_parent_info"] = "father"
-    elif re.search(r"(?:母亲|妈妈).{0,6}(?:没填|未提供)|缺.{0,4}母亲信息", text):
-        facts["missing_parent_info"] = "mother"
-    if facts.get("birth_setting") == "facility" or pending == "birth_in_guangdong":
-        if re.search(r"广东|佛山|三水", text) and not re.search(r"不在广东|广东以外", text):
-            facts["birth_in_guangdong"] = True
-        elif re.search(r"外省|省外|不在广东|广东以外", text):
-            facts["birth_in_guangdong"] = False
-    if "落户" in text or pending == "planned_registration_in_guangdong":
-        if re.search(r"外省|省外|不在广东|广东以外", text):
-            facts["planned_registration_in_guangdong"] = False
-        elif re.search(r"广东|佛山|三水", text):
-            facts["planned_registration_in_guangdong"] = True
-    if pending == "mother_info_verifiable":
-        if re.search(r"^(?:没法核实|无法核实|不能核实)", text):
-            facts[pending] = False
-        elif re.search(r"^(?:能核实|能|可以核实)[。！]?$", text):
-            facts[pending] = True
-    if pending == "application_actor" and re.search(r"^母亲(?:本人|自己)?[。！]?$", text):
-        facts[pending] = "mother"
-    return facts
-
-
 def interpret_turn(text: str, case: Optional[Case]) -> Interpretation:
-    """王毅的本地占位实现。用他的实际解析结果填 Interpretation。"""
-    candidates = ()
-    birth = re.search(r"出生(?:医学)?证明|孩子刚出生|新生儿|助产医院出生.{0,10}第一次开证明", text)
-    employment = re.search(r"失业(?:保险|金)|没工作了|失业了|解除劳动关系证明|解除证明", text)
-    if birth and (not employment or birth.start() > employment.start()):
-        if re.search(r"补发|补领|遗失|弄丢", text) and not re.search(r"首次|第一次", text):
-            candidates = ("FS-007",)
-        elif re.search(r"(?:首次|第一次).{0,8}(?:开|领|办|申请)|首次签发|之前没开过|刚出生", text):
-            candidates = (BIRTH,)
-        elif not case or case.matter != BIRTH:
-            candidates = (BIRTH, "FS-007")
-    elif employment:
-        candidates = (EMPLOYMENT,)
-    elif re.search(r"^(?:是)?(?:第一次(?:办|开)?|首次(?:签发)?|补发|遗失补发)[。！]?$", text):
-        candidates = ("FS-007" if re.search(r"补发", text) else BIRTH,)
-    elif re.search(r"居住证|驾驶证|护照|住房公积金", text):
-        candidates = ("other",)
-
-    matter = candidates[0] if candidates else (case.matter if case else EMPLOYMENT)
-    pending = case.pending if case and case.matter == matter else None
-    facts = _birth_facts(text, pending) if matter == BIRTH else _employment_facts(text, pending)
-    goal = None
-    if re.search(r"网上办|在线办|线上办|办理方式", text):
-        goal = "method"
-    elif matter == EMPLOYMENT and re.search(r"去哪|在哪.{0,6}办|哪里办|去三水办", text):
-        goal = "location"
-    elif matter == EMPLOYMENT and (
-        re.search(r"委托书|代办材料|代领材料|要加什么", text)
-        or case and case.goal == "delegate_materials" and re.search(r"那(?:几|三)样", text)
-    ):
-        goal = "delegate_materials"
-    elif matter == EMPLOYMENT and re.search(r"解除证明|终止证明", text) and re.search(r"怎么办|这一项", text):
-        goal = "proof"
-    elif matter == EMPLOYMENT and "card_usable" in facts and re.search(r"怎么带|带什么|什么材料", text):
-        goal = "payment"
-    elif matter == BIRTH and re.search(r"要.{0,5}(?:鉴定|验亲子)|需要.{0,5}亲子", text):
-        goal = "paternity"
-    elif re.search(r"材料|准备什么|带什么|要带|怎么带|需要什么手续", text):
-        goal = "materials"
-    elif re.search(r"能不能|能否|能领|能申请|能申领|申请吗|申领吗", text):
-        goal = "eligibility"
-
-    subject = None
-    if matter == EMPLOYMENT:
-        subject_patterns = {
-            "parents": r"(?:帮|替|给)(?:我)?父母",
-            "mother": r"(?:帮|替|给)(?:我)?(?:妈|母亲)",
-            "father": r"(?:帮|替|给)(?:我)?(?:爸|父亲)",
-            "self": r"我自己也(?:失业|要领)|问我自己的失业",
-        }
-        subject = next((name for name, pattern in subject_patterns.items() if re.search(pattern, text)), None)
-
-    if pending and pending not in facts and (not candidates or candidates[0] == (case.matter if case else None)):
-        yes_no = re.fullmatch(r"(?:是|对|有|能|可以|没有|没有了|不是|不能|不可以)[。！]?", text)
-        if yes_no and pending in {
-            "unemployment_registered", "seeking_work", "has_remaining_benefit_period",
-            "qualified_birth_facility", "birth_in_guangdong", "planned_registration_in_guangdong",
-            "mother_info_verifiable", "has_termination_document", "card_usable",
-        }:
-            facts[pending] = yes_no[0].strip("。！") in {"是", "对", "有", "能", "可以"}
-
-    cannot_confirm = bool(re.search(r"不(?:记得|知道|确定)|记不清|没查到|查不到", text))
-    return Interpretation(
-        candidates, goal, facts, text, subject, cannot_confirm,
-        "请问是第一次申领《出生医学证明》，还是已经签发、现在需要补发？" if len(candidates) > 1 else "",
-    )
+    """王毅的问题理解与改写实现（通过 v1 适配器对接 Workflow）。"""
+    return interpret_turn_for_workflow(text, case)
 
 
 def _ask(field: str, text: str, reference: Reference, *statements: Statement) -> Assessment:
@@ -416,4 +217,7 @@ class PilotEvidence:
 
 
 def create_pilot_workflow() -> Workflow:
-    return Workflow(PILOT_VERSIONS, interpret_turn, evaluate_case, PilotEvidence())
+    return Workflow(
+        PILOT_VERSIONS, interpret_turn, evaluate_case, PilotEvidence(),
+        interpret_pending=interpret_pending_matter,
+    )
