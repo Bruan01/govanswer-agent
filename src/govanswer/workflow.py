@@ -73,11 +73,23 @@ class Session:
 
 
 @dataclass(frozen=True)
+class Decision:
+    """An observable business decision, independent of any model reasoning."""
+
+    reason: str
+    explanation: str
+    missing_fields: tuple[str, ...] = ()
+    missing_references: tuple[Reference, ...] = ()
+    knowledge_gap: str = ""
+
+
+@dataclass(frozen=True)
 class Turn:
     state: Session
     action: str
     reply: str
     evidence: tuple[Evidence, ...] = ()
+    decision: Optional[Decision] = None
 
     @property
     def case(self) -> Optional[Case]:
@@ -107,17 +119,25 @@ class Workflow:
             return Turn(
                 replace(state, ambiguous_text=text, ambiguous_candidates=candidates),
                 "clarify_matter", parsed.matter_question or "请确认您要咨询的办理事项。",
+                decision=Decision("matter_unclear", "存在多个候选事项，先区分事项再判断办理条件。"),
             )
 
         matter = candidates[0] if candidates else (active.matter if active else None)
         if not candidates and state.ambiguous_text:
-            return Turn(state, "clarify_matter", "请先确认您要咨询的办理事项。")
+            return Turn(
+                state, "clarify_matter", "请先确认您要咨询的办理事项。",
+                decision=Decision("matter_unclear", "上一轮的事项歧义仍未解决。"),
+            )
         if matter is None:
-            return Turn(state, "clarify_matter", "请问您要咨询失业保险金，还是孩子的出生医学证明？")
+            return Turn(
+                state, "clarify_matter", "请问您要咨询失业保险金，还是孩子的出生医学证明？",
+                decision=Decision("matter_unclear", "尚未确定事项，先确认用户的办理目标。"),
+            )
         if matter not in self.supported:
             return Turn(
                 Session(cases=state.cases), "unsupported",
                 "当前的规则和指南未覆盖您所问的事项。请核对该事项的办事指南。",
+                decision=Decision("unsupported", "当前事项超出已接入指南与规则的覆盖范围。"),
             )
 
         subject = parsed.subject
@@ -142,10 +162,6 @@ class Workflow:
         updated = replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal)
         assessment = self.evaluate_case(updated)
         question = assessment.question
-        pending = question.field if question else None
-        cases = dict(state.cases)
-        cases[key] = replace(updated, pending=pending)
-        next_state = Session(cases, key)
 
         references = {ref for statement in assessment.statements for ref in statement.references}
         if question:
@@ -155,23 +171,56 @@ class Workflow:
         sourced = {
             item.lines: item for item in evidence
             if item.matter == matter and item.version == version and item.url and item.text.strip()
+            and item.lines in references
         }
+        missing_references = tuple(sorted(references - sourced.keys()))
+        question_supported = bool(
+            question and question.references and all(ref in sourced for ref in question.references)
+        )
+        pending = question.field if question_supported else None
+        cases = dict(state.cases)
+        cases[key] = replace(updated, pending=pending)
+        next_state = Session(cases, key)
         reply = [
             statement.text for statement in assessment.statements
             if statement.references and all(ref in sourced for ref in statement.references)
         ]
-        if len(reply) < len(assessment.statements):
+        unsupported_statements = len(reply) < len(assessment.statements)
+        if unsupported_statements:
             reply.append("部分结论缺少对应版本的指南原文，需核对后确认。")
         if assessment.unresolved:
             reply.append(assessment.unresolved)
 
-        if question and not (parsed.cannot_confirm and case.pending == question.field):
+        missing_fields = (question.field,) if question else ()
+        user_unknown = bool(question and parsed.cannot_confirm and case.pending == question.field)
+        if question_supported and not user_unknown:
             reply.append(question.text)
-            return Turn(next_state, "clarify", "\n".join(reply), tuple(sourced.values()))
-        if question:
+            return Turn(
+                next_state, "clarify", "\n".join(reply), tuple(sourced.values()),
+                Decision(
+                    "missing_facts", "仍缺少会影响当前答案的用户事实，追问已有原文依据的关键条件。",
+                    missing_fields, missing_references, assessment.unresolved,
+                ),
+            )
+        if question and not question_supported:
+            reply.append("本轮追问缺少对应版本的指南原文依据，需核对后确认。")
+        elif question:
             reply.append("这项信息仍需确认。您核实后可以补充，我会接着判断。")
-        unresolved = question or assessment.unresolved or len(sourced) < len(references)
+
+        if missing_references or unsupported_statements or (question and not question_supported):
+            reason = "missing_evidence"
+            explanation = "本轮判断或追问的原文依据未齐备，先核对证据并保留已知事实。"
+        elif assessment.unresolved or (not assessment.statements and not question):
+            reason = "knowledge_gap"
+            explanation = "当前规则或指南尚不足以支持完整答复，需要核实知识覆盖范围。"
+        elif question:
+            reason = "user_unknown"
+            explanation = "用户表示暂时不清楚上轮所问条件，保留未知状态并停止重复追问。"
+        else:
+            reason = "ready"
+            explanation = "当前目标已有规则结论，且对应原文已取回，可以回答并停止本轮追问。"
         return Turn(
-            next_state, "partial" if unresolved else "answer",
+            next_state, "answer" if reason == "ready" else "partial",
             "\n".join(reply) or "当前没有足够依据确定答复。", tuple(sourced.values()),
+            Decision(reason, explanation, missing_fields, missing_references, assessment.unresolved),
         )
