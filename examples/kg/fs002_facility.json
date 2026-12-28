@@ -1,0 +1,9 @@
+{
+  "birth_setting": "facility",
+  "birth_in_guangdong": true,
+  "qualified_birth_facility": true,
+  "planned_registration_in_guangdong": false,
+  "missing_parent_info": "none",
+  "mother_info_verifiable": true,
+  "birth_application_actor": "mother"
+}

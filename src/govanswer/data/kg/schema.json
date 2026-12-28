@@ -1,0 +1,25 @@
+{
+  "entity_types": {
+    "Matter": "政务服务事项（12 个）",
+    "Department": "办理部门",
+    "Material": "申请材料（含必要性、来源、受理标准）",
+    "Condition": "受理/资格条件，或材料触发条件（material_trigger）",
+    "Fact": "条件判断所依赖的用户事实字段（可三值：真/假/未知）",
+    "Channel": "办理方式（网上/窗口/快递）",
+    "LegalBasis": "法律依据条目（来自 LAW）"
+  },
+  "relation_types": {
+    "HANDLED_BY": "Matter → Department",
+    "REQUIRES_MATERIAL": "Matter → Material",
+    "REQUIRES_CONDITION": "Matter → Condition（eligibility / notice）",
+    "TRIGGERS_MATERIAL": "Condition(material_trigger) → Material",
+    "USES_FACT": "Condition → Fact",
+    "AVAILABLE_VIA": "Matter → Channel",
+    "HAS_LEGAL_BASIS": "Matter → LegalBasis"
+  },
+  "condition_kinds": {
+    "eligibility": "阻断性资格条件，参与事项 eligibility 判定",
+    "notice": "提示性条件，不阻断资格",
+    "material_trigger": "材料触发条件，决定材料 required/confirm/not_needed"
+  }
+}
