@@ -1,0 +1,134 @@
+{
+  "snapshot": "20261228",
+  "files": {
+    "guides": 43,
+    "articles": 73,
+    "materials": 180,
+    "faqs": 662,
+    "faq_unique": 500
+  },
+  "total": 958,
+  "regions": {
+    "440600": 145,
+    "440604": 163,
+    "440605": 142,
+    "440606": 190,
+    "440607": 189,
+    "440608": 129
+  },
+  "detail_origin": {
+    "live": 7,
+    "pdf_only": 24,
+    "pilot": 12
+  },
+  "first_verified": "2026-12-28T22:36:52+08:00",
+  "last_verified": "2026-12-28T22:42:16+08:00",
+  "usage": {
+    "event_specific": 214,
+    "hold": 3,
+    "reference": 741
+  },
+  "quality": {
+    "date_missing": 119,
+    "event_date_boundary": 101,
+    "expiry_review": 3,
+    "extra_sections_check_raw": 6,
+    "historical_event": 113,
+    "image_review": 5,
+    "list_date_differs": 3,
+    "pdf_only": 119,
+    "prior_json_same_version": 69,
+    "region_clause": 10,
+    "region_inferred": 9,
+    "scope_review": 146,
+    "template_review": 140,
+    "timestamp_order": 4
+  },
+  "links": {
+    "city_reference": 10,
+    "review": 10,
+    "same_region": 32,
+    "topic_only": 24
+  },
+  "articles_by_link": {
+    "city_reference": 10,
+    "review": 7,
+    "same_region": 32,
+    "topic_only": 24
+  },
+  "attachments": 89,
+  "by_topic": {
+    "FS-001": {
+      "article": 8,
+      "faq": 171,
+      "guide": 1,
+      "material": 10
+    },
+    "FS-002": {
+      "article": 4,
+      "faq": 7,
+      "guide": 5,
+      "material": 30
+    },
+    "FS-003": {
+      "article": 2,
+      "faq": 122,
+      "guide": 5,
+      "material": 10
+    },
+    "FS-004": {
+      "article": 7,
+      "faq": 32,
+      "guide": 4,
+      "material": 16
+    },
+    "FS-005": {
+      "article": 7,
+      "faq": 23,
+      "guide": 3,
+      "material": 9
+    },
+    "FS-006": {
+      "article": 5,
+      "faq": 5,
+      "guide": 3,
+      "material": 15
+    },
+    "FS-007": {
+      "article": 6,
+      "faq": 13,
+      "guide": 5,
+      "material": 12
+    },
+    "FS-008": {
+      "article": 6,
+      "faq": 11,
+      "guide": 5,
+      "material": 26
+    },
+    "FS-009": {
+      "article": 14,
+      "faq": 202,
+      "guide": 2,
+      "material": 12
+    },
+    "FS-010": {
+      "article": 6,
+      "faq": 6,
+      "guide": 5,
+      "material": 20
+    },
+    "FS-011": {
+      "article": 5,
+      "faq": 9,
+      "guide": 2,
+      "material": 8
+    },
+    "FS-012": {
+      "article": 6,
+      "faq": 66,
+      "guide": 3,
+      "material": 12
+    }
+  }
+}
