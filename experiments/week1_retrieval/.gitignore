@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.log
+
+# 密钥配置：本地保留，绝对不要提交
+.env
+
+# 虚拟环境 / IDE
+.venv/
+venv/
+.idea/
+.vscode/
