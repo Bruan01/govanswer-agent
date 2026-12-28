@@ -1,0 +1,104 @@
+{
+  "purpose": "佛山办事问答采集字段草案，供开发和标注对照。原始字段名按样本保留，非线上接口契约。",
+  "checked_on": "2026-12-28",
+  "timezone": "Asia/Shanghai",
+  "sources": {
+    "guide": {
+      "entry": "https://www.gdzwfw.gov.cn/portal/index?region=440600",
+      "catalog": "https://www.gdzwfw.gov.cn/portal/v2/public/index?region=440600",
+      "example": "https://www.gdzwfw.gov.cn/portal/v2/guide/1244060745609318874442111689000",
+      "sample_index": "data/foshan-week1/manifest.csv",
+      "use": "实施清单、受理条件、材料、网办、窗口。按官方目录发现事项，核对动态加载结果。指南详情响应与 PDF 对照版本。",
+      "live_samples": ["FS-001", "FS-002", "FS-007", "FS-009", "FS-012"]
+    },
+    "policy": {
+      "entry": "https://www.foshan.gov.cn/gfxwj/index.html",
+      "gazette": "https://www.foshan.gov.cn/zwgk/zfgb/index.html",
+      "example": "https://www.foshan.gov.cn/gfxwj/sbmgfxwj/fssylbzj/content/post_7352647.html",
+      "use": "按文号、统一编号追踪正式文件、修改、延续和废止。核对附则、附件及上位依据。"
+    },
+    "qa": {
+      "entry": "https://www.foshan.gov.cn/hdjl/1111331/index.html",
+      "examples": ["https://www.foshan.gov.cn/zsk/?kCode=BSS00000199", "https://www.foshan.gov.cn/zsk/?kCode=BCC00000012"],
+      "use": "搜索列表仅发现条目，分别读取详情、公开常见问题、附件目录。口语问法和场景可用于召回，增补条件需核准后再进入规则。"
+    },
+    "interpretation": {
+      "entry": "https://www.foshan.gov.cn/zwgk/zcwj/zcjd/index.html",
+      "example": "https://www.foshan.gov.cn/zwgk/zcwj/zcjd/bmjd/content/post_7379079.html",
+      "use": "发现变化，回查对应正式文件并关联原文件。"
+    },
+    "location": {
+      "entry": "https://www.foshan.gov.cn/fwly/zwfwdt/index.html",
+      "use": "补充机构位置。能否受理某事项以该事项窗口和最新业务公告核实。"
+    },
+    "open_data": {
+      "entry": "https://gddata.gd.gov.cn/data/dataSet/toDataSet/dept/38",
+      "use": "仅确认入口返回动态页面，尚未核实具体数据集、许可、更新周期或批量接口。"
+    }
+  },
+  "guide_raw_fields": {
+    "AUDIT_ITEM": {
+      "事项身份": ["TASK_CODE", "CATALOG_CODE", "NATION_CATALOG_CODE", "TASK_NAME", "CATANAME", "TASK_TYPE_TEXT"],
+      "区划与实施主体": ["AREACODE", "AREA_CODE_TEXT", "DEPT_CODE", "DEPT_NAME", "USE_LEVEL_TEXT"],
+      "版本与状态": ["TASK_VERSION", "TASK_STATE_TEXT", "PUBLISHDATE", "VERSION_DATE"],
+      "对象与条件": ["SERVE_TYPE_TEXT", "ACCEPT_CONDITION"],
+      "渠道与流程": ["HANDLE_TYPE_TEXT", "WSBLLC", "CKBLLC", "LINK_TEL"],
+      "承诺时限": ["PROMISE_DAY", "PROMISE_TYPE_TEXT", "CRBJSXSM"],
+      "法定时限": ["ANTICIPATE_DAY", "ANTICIPATE_TYPE_TEXT", "FDBLSXSM"],
+      "是否收费": ["IS_FEE_TEXT"]
+    },
+    "AUDIT_ITEM_EXTEND": {
+      "辅助信息": ["COMMONEXPRESSION", "LINKADDR", "RESULT_NAME", "IS_SCHEDULE_TEXT"]
+    },
+    "AUDIT_MATERIAL[]": {
+      "标识": ["MATERIALID", "ROWGUID", "MATERIAL_NAME"],
+      "适用条件需合读": ["IS_NEED_TEXT", "ACCEPT_STAND", "FILL_EXPLIAN", "FILE_EXPLIAN", "MATERIALNECESSITYDESC", "REMARK"],
+      "形式与份数": ["MATERIAL_TYPE_TEXT", "ZZHDZB_TEXT", "PAGE_NUM", "PAGE_COPYNUM", "PAGE_FORMAT"],
+      "来源和电子证照": ["SOURCE_TYPE_TEXT", "SOURCE_EXPLAIN", "ISRELATELICENSE_TEXT"],
+      "空表与示例分开": ["FORM_GUID", "EXAMPLE_GUID"]
+    },
+    "AUDIT_ITEM.LAW[]": {
+      "依据": ["LAWNAME", "ACCORDINGNUMBER", "TERMSNUMBER", "TERMSCONTENT", "BFJG", "SSRQ", "LAWURL"]
+    },
+    "AUDIT_CATALOG_LOBBY[]": {
+      "窗口": ["WINDOW_CODE", "NAME", "ORG_NAME", "ADDRESS", "TIME", "TEL", "DIVISION_CODE"]
+    },
+    "AUDIT_ITEM_FLOWSHEET[]": {
+      "步骤": ["STEP", "STEP_TEXT", "CHECK_STANDARD", "TRANSACT_TIME_LIMIT", "UNTI_LINK_TEXT", "TRANSACT_RESULT"]
+    },
+    "AUDIT_CHARGE[]": {
+      "收费": ["FEE_NAME", "FEE_STAND", "FEE_ORG", "DESC_LAW", "REMARK"]
+    },
+    "AUDIT_ITEM_RESULT[]": {
+      "结果": ["NAME", "RESULT_TYPE_TEXT", "RESUL_EXPLAIN"]
+    }
+  },
+  "qa_raw_fields": {
+    "list": ["kcode", "name", "content", "updateTime"],
+    "detail": ["kcode", "name", "publicContent", "createTime", "updateTime", "delFlag"],
+    "faq": ["kcode", "id", "question", "answer", "orderNum", "updateTime", "isPublic", "delFlag"],
+    "attachment": ["kcode", "id", "name", "orderNum", "updateTime", "isPublic", "delFlag"]
+  },
+  "field_notes": {
+    "presence": "字段列表为取值候选，可能缺失或为空。样本中部分流程步骤不含 CHECK_STANDARD。空数组不代表业务上没有限制。",
+    "guide_conditions": ["AUDIT_ITEM_CONDITION", "AUDIT_MATERIAL_CONDITION", "AUDIT_QA"],
+    "guide_conditions_note": "本地 12 份样本的上述数组均为空。其他事项若有值，保留并核对场景对应关系。",
+    "qa_timestamps": "列表 updateTime、详情 createTime 和 updateTime 独立保留。三水样本详情的更新时间早于创建时间，不能据此推断政策时效。",
+    "attachments": "FORM_GUID 和 EXAMPLE_GUID 仅投影公开的 ATTACHNAME 与已核实的 FILEPATH，不整对象入库。"
+  },
+  "derived_fields": {
+    "项目及版本关联": ["matter_id", "region_code", "service_code", "guide_version", "snapshot_id"],
+    "文件": ["policy_id", "title", "document_number", "issuers", "issued_on", "published_at", "effective_from", "effective_to", "status_raw", "related_policy_ids", "relation_type"],
+    "规则": ["rule_id", "subject", "actor", "applicable_region_codes", "event_type", "event_date_from", "event_date_to", "bounds_inclusive", "condition", "exceptions", "material_ids", "effect", "source_ids", "review_status"],
+    "证据": ["source_id", "source_url", "section", "json_path", "page", "line_start", "line_end", "quote"],
+    "采集审计": ["source_type", "source_updated_at", "collected_at", "last_verified_at", "raw_sha256", "content_sha256", "parser_version", "quality_flags", "usage_scope"]
+  },
+  "checks": [
+    "保留编码和版本为字符串。目录码供跨区对照，实施编码标识具体办理项。来源区划与条款适用区划分别存储。",
+    "原文必要性与场景判定分列。条件数组为空仍检查材料名、受理标准、填报须知和备注。未知不等于否。",
+    "仅接收公开且未删除的问答与附件。核对公开页面，统一标记类型后检查 isPublic=1 且 delFlag=0。附件仅保留已确认的公开链接和元数据。",
+    "保留原始发布日期、更新日期及抓取日期。按条款指定的业务事件日期选版本，记录边界是否含当天。缺失生效日不自动填发布日期。",
+    "原文件校验与业务内容校验分开。下载日期等页脚不参与业务比对。保留旧快照，变更后重验受影响的规则和引用。",
+    "来源冲突、异区限制、时间异常、无关模板、敏感信息、动态页面未加载和 PDF 版本不一致进入复核，不自动发布或删除历史记录。"
+  ]
+}

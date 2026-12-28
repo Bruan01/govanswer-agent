@@ -249,6 +249,17 @@ examples/kg/        示例事实 JSON
 tests/              单元测试（35 个）
 ```
 
+## 佛山数据采集与模块评测
+
+[团队数据目录](data/foshan/README.md)提供首批 958 条记录的来源索引、来源关联表和四个模块的测试输入与人工复核表。查看[两站采集与断点续爬说明](docs/foshan-collection.md)。从仓库根目录运行以下命令。
+
+```bash
+# 离线校验标注与回放，不访问政府网站
+PYTHONPATH=src python3 scripts/foshan_eval.py --replay
+# 按需联网采集，断点保存在 var/foshan/，独立于在线问答
+PYTHONPATH=src python3 -m govanswer.collection --limit 1000
+```
+
 ## 参与贡献
 
 欢迎提交 Issue 或 Pull Request，改进检索、资料更新机制和回答评估。提交资料前请确认其授权和来源，避免上传个人信息或密钥。
