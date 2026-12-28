@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from govanswer.interpreter import (
@@ -274,7 +275,7 @@ class TestPlanARuleInterpreter(unittest.TestCase):
         self.assertEqual(detect_matters("办护照要什么材料？", None)[0], ("other",))
         self.assertEqual(detect_matters("大陆居民居住证怎么续签？", None)[0], ("other",))
         self.assertEqual(detect_matters("今天天气真好", None)[0], ())
-        self.assertEqual(detect_matters("第一次办", None)[0], ("FS-002",))
+        self.assertEqual(detect_matters("第一次办", None)[0], ())
         self.assertEqual(detect_subject("我帮我妈打听一下，她被裁员了能领失业金吗？"), "mother")
 
         # 语序反转鲁棒性：无论先说“我是孩子妈妈”还是先说“让我姐姐代领”，办理人都是 delegate
@@ -358,7 +359,7 @@ class TestPlanBLLMInterpreter(unittest.TestCase):
           "cannot_confirm": false
         }
         ```"""
-        parsed = parse_llm_payload(raw, "原始问句")
+        parsed = parse_llm_payload(raw, "我只交了十个月，不记得有没有领完，先不算代办。")
         self.assertEqual(parsed["status"], "ok")
         self.assertEqual(parsed["matter_candidates"], ["FS-001"])
         self.assertIsNone(parsed["goal"])
@@ -373,11 +374,24 @@ class TestPlanBLLMInterpreter(unittest.TestCase):
         )
         self.assertGreaterEqual(len(parsed["ambiguities"]), 3)
 
+    def test_rejects_ungrounded_facts_and_unknown_enums(self):
+        payload = {"matter_candidates": ["FS-001"], "fact_updates": [
+            {"field": "involuntary_job_loss", "op": "set", "value": False, "quote": "我主动辞职"},
+        ]}
+        with self.assertRaisesRegex(ValueError, "用户原话"):
+            parse_llm_payload(json.dumps(payload), "失业保险金能领吗？")
+        payload["fact_updates"] = [
+            {"field": "application_actor", "op": "set", "value": "made_up", "quote": "本人办理"},
+        ]
+        with self.assertRaisesRegex(ValueError, "非法事实枚举"):
+            parse_llm_payload(json.dumps(payload), "我本人办理。")
+
     def test_llm_interpreter_success_and_error_handling(self):
         req = {"api_version": "1", "text": "我妈的社保卡丢了能补办吗？", "context": None}
 
         # 未配置模型时返回标准 error，不崩溃
-        missing = interpret_turn_llm_v1(req, model="")
+        with patch.dict("os.environ", {"GOVANSWER_MODEL": ""}):
+            missing = interpret_turn_llm_v1(req, model="")
         self.assertEqual(missing["status"], "error")
         self.assertEqual(missing["error"]["code"], "missing_model")
 

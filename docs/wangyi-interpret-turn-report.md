@@ -1,7 +1,7 @@
 # 王毅模块交付说明：用户意图识别、问题理解与改写（`interpret_turn` 初版）
 
-> 分支：`feat/wangyi-interpret-turn`  
-> 依赖约束：零第三方依赖（`pyproject.toml` 保持 `dependencies = []`），兼容 Python 3.9+。  
+> 分支：`feat/wangyi-interpret-turn`
+> 依赖约束：零第三方依赖（`pyproject.toml` 保持 `dependencies = []`），兼容 Python 3.9+。
 > 适用数据：佛山市三水区第一周 12 份政务指南（`data/foshan-week1/guides.jsonl`，`FS-001`～`FS-012`）。
 
 ---
@@ -24,7 +24,7 @@
 ### 1.3 可复现运行命令
 
 ```bash
-# 1. 运行全套单元测试与多轮回归（含 27 个测试及 72 条市民题库全量断言）
+# 1. 运行全套单元测试与多轮回归（包括 72 条市民题库断言）
 uv run --no-sync python -m unittest discover -s tests -v
 
 # 2. 运行 NLU + 原话检索 vs 改写检索对比评测（含脏模板过滤对照）
@@ -42,7 +42,7 @@ PYTHONPATH=src uv run --no-sync python -m govanswer.cli chat
 | --- | --- | --- |
 | 实现核心 | 弃问子句剔除 → 分领域优先级打分与相邻事项歧义检测 → 语序鲁棒/撤回优先/未知守卫事实抽取 → 无幻觉模板改写 | 标准库 `urllib.request` 调用 Chat Completions + 严格防注入 System Prompt + 强类型 JSON 清洗校验（拦截非法枚举与布尔字段 `"unknown"`） |
 | 离线与延迟 | 100% 离线，约 `0.18 ms/turn`，零 API 成本 | 依赖外部或本地模型服务，延迟百毫秒至数秒级 |
-| 确定性与可控性 | 完全确定性、可逐行溯源；对多轮事实契约（`set`/`unset`/不标 `False`）100% 严格遵守 | 对未见过的超口语化/隐喻表达泛化更强，但存在偶发格式漂移或越界枚举风险，必须经 `parse_llm_payload` 二次校验 |
+| 确定性与可控性 | 完全确定性、可逐行溯源；对多轮事实契约（`set`/`unset`/不标 `False`）按当前规则抽取和校验 | 对未见过的超口语化/隐喻表达泛化更强，但存在偶发格式漂移或越界枚举风险，必须经 `parse_llm_payload` 二次校验 |
 | 主要短板 | 对词典/正则未覆盖的新口语说法（如“娃出生证糊了”“公司黄了”）召回不足，跨句复杂指代较弱 | 依赖网络与密钥，推理延迟与费用较高，且高风险政务场景需要降级兜底 |
 | 建议定位 | 联调与演示默认基线、高并发低延迟主干、以及 LLM 异常时的安全降级层 | 处理复杂长口语/未登录表达的增强对照，配合 `interpret_turn_hybrid_v1` 混合使用 |
 
@@ -50,10 +50,12 @@ PYTHONPATH=src uv run --no-sync python -m govanswer.cli chat
 
 ## 3. 72 条市民口语测试集与实验结果
 
-测试集位于 `data/foshan-week1/citizen_queries.jsonl`，共 **72 条**，按 `integration-contract-v1.md` §8 划分为 `dev`（开发调试）与 `eval`（独立场景评测）：
+测试集位于 `data/foshan-week1/citizen_queries.jsonl`，共 **72 条**，按 `integration-contract-v1.md` §8 划分为 `dev`（开发调试）与 `eval`（标记的评测子集）：
 - **单轮 60 条（`Q-001`～`Q-060`）**：严格覆盖全部 12 份指南（`FS-001`～`FS-012`），每项 5 条（3 条 `dev` + 2 条 `eval`）。
 - **多轮与边界专项 12 条（`Q-061`～`Q-072`）**：覆盖首次/补发歧义、短答、更正、明确撤回（`unset`）、不确定（`cannot_confirm`）、替人咨询与本人代办分离、以及事项切换。
 - **重点数据边界覆盖**：`FS-002`/`FS-007` BM25 陷阱（`Q-006`）、`FS-003` 无代办细则边界（`Q-011`）、`FS-009` 2026-01-01 日期分界（`Q-041`/`Q-042`）、`FS-012` 高明区专属入户分支防混用（`Q-058`/`Q-059`）。
+
+这 72 条共同用于回归。两个子集有同事项、同事实的近似问法，暂不作独立盲测或完整契约泛化的证据。当前网页和 ReAct 的理解工具使用方案 A，图谱和 BM25 改写评测链路尚未接入网页。
 
 ### 3.1 方案 A 结构化理解指标（72 题全集）
 - 事项候选完全匹配（`matter_exact`）：**72/72 (100.0%)**

@@ -56,6 +56,21 @@ eligibility, materials, method, location, paternity, delegate_materials, proof, 
   "matter_question": ""
 }}"""
 
+_ENUM_FACTS = {
+    "application_actor": {"self", "delegate", "mother", "father"},
+    "insurance_type": {"employee", "flexible"},
+    "last_insured_region": {"佛山市三水区", "其他地区"},
+    "birth_setting": {"facility", "outside"},
+    "missing_parent_info": {"none", "father", "mother"},
+    "card_reason": {"lost", "damaged", "replace"},
+    "marriage_doc_type": {"marriage", "divorce"},
+    "event_date_period": {"before_2026_01_01", "on_or_after_2026_01_01"},
+    "applicant_category": {"graduate", "employment_difficulty"},
+    "target_district": {"三水区", "高明区", "禅城区", "南海区", "顺德区"},
+    "housing_type": {"owned", "rented"},
+}
+_FACT_FIELDS = BOOL_FACT_FIELDS | NON_NEGATIVE_INT_FIELDS | _ENUM_FACTS.keys()
+
 _UNKNOWN_LITERALS = frozenset({"unknown", "uncertain", "null", "none", "不确定", "不知道"})
 
 
@@ -127,9 +142,11 @@ def parse_llm_payload(raw_content: str, fallback_text: str) -> dict[str, Any]:
             continue
         field = item.get("field")
         op = item.get("op")
-        quote = str(item.get("quote") or "")
-        if not isinstance(field, str) or not field.strip():
-            continue
+        quote = item.get("quote")
+        if not isinstance(field, str) or field not in _FACT_FIELDS:
+            raise ValueError("模型返回未定义的事实字段")
+        if not isinstance(quote, str) or not quote.strip() or quote not in fallback_text:
+            raise ValueError("事实更新缺少对应的用户原话")
         if op == "unset":
             fact_updates.append({
                 "field": field,
@@ -156,9 +173,8 @@ def parse_llm_payload(raw_content: str, fallback_text: str) -> dict[str, Any]:
             if type(value) is not int or value < 0:
                 ambiguities.append(f"拦截非法整数值写入 {field}：{value!r}")
                 continue
-        elif not isinstance(value, (bool, int, str)):
-            ambiguities.append(f"拦截不支持类型写入 {field}：{value!r}")
-            continue
+        elif not isinstance(value, str) or value not in _ENUM_FACTS[field]:
+            raise ValueError("模型返回非法事实枚举")
 
         fact_updates.append({
             "field": field,

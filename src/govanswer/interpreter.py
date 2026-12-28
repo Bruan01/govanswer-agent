@@ -228,7 +228,7 @@ def detect_matters(
                 active,
             )
         )
-        if reissue and not first_issue:
+        if reissue:
             matches.append((3, birth_match.start(), ("FS-007",), "", []))
         elif first_issue:
             matches.append((3, birth_match.start(), ("FS-002",), "", []))
@@ -333,12 +333,19 @@ def detect_matters(
         _, _, candidates, question, ambiguities = matches[0]
         return candidates, question, ambiguities
 
-    # 12. 澄清双候选后的简短答复（如“第一次办”“补发”）
-    if re.search(
-        r"^(?:是)?(?:第一次(?:办|开|申领)?|首次(?:签发|申领)?|补发|遗失补发)[。！]?$",
-        active,
-    ):
-        return (("FS-007",) if "补发" in active else ("FS-002",)), "", []
+    # Interpret a short choice only within the set the user was asked about.
+    pending_matters = tuple(context.get("matter_candidates") or ()) if context else ()
+    if pending_matters:
+        for first, replacement, replacement_words in (
+            ("FS-002", "FS-007", r"补发|遗失补发|补办"),
+            ("FS-004", "FS-005", r"补领|补办|换领"),
+        ):
+            if set(pending_matters) == {first, replacement}:
+                if re.fullmatch(r"(?:是)?(?:第一次(?:办|开|申领)?|首次(?:签发|申领)?|首申)", active):
+                    return (first,), "", []
+                if re.fullmatch(r"(?:是)?" + "(?:" + replacement_words + ")", active):
+                    return (replacement,), "", []
+        return (), "", []
 
     # 13. 未提及新事项时，沿用当前会话事项；无上下文则如实返回空
     if isinstance(ctx_matter, str) and ctx_matter:
@@ -377,6 +384,9 @@ def detect_goal(
             r"挂失|补办|丢了|制卡|未激活|没激活", active
         ) and re.search(r"怎么带|带什么|什么材料", active):
             return "payment"
+
+    if matter == "FS-002" and ctx_goal == "materials" and re.search(r"代领|代办", active):
+        return None
 
     if matter == "FS-002" and re.search(
         r"要.{0,5}(?:鉴定|验亲子)|做.{0,3}亲子鉴定|需要.{0,5}亲子", active
@@ -421,7 +431,7 @@ _CORRECTION_CUE_RE = re.compile(
     r"更正|改一下|改成|说错了|记错了|其实|实际|最后还是|算了还是"
 )
 _UNCERTAIN_RE = re.compile(
-    r"不(?:知道|记得|确定)|记不清|没查到|查不到|说不准|不太清楚"
+    r"不(?:知道|记得|确定)|记不清|没查到|查不到|说不准|不(?:太)?清楚"
 )
 _UNSET_CUE_RE = re.compile(
     r"先不算|先取消|取消不算|撤回|先不按[^，。；！？,;]{0,6}算|先当没说"
@@ -548,8 +558,8 @@ def _extract_fs001_facts(
         (
             (
                 "involuntary_job_loss",
-                r"(?<!不是)(?<!没有)自己(?:主动)?辞职|(?<!不是)主动离职|本人提出辞职",
-                r"(?:单位|公司|老板)[^，。；！？,;]{0,8}(?:裁员|不续签|不再续签|辞退|解除(?!劳动关系证明|证明))|被(?:公司)?(?:裁员|裁|辞退)",
+                r"(?<!不是)(?<!没有)(?<!没)自己(?:主动)?辞职|(?<!不是)(?<!没有)(?<!没)主动离职|(?<!不是)(?<!没有)(?<!没)本人提出辞职",
+                r"(?:单位|公司|老板)[^，。；！？,;]{0,8}(?:裁员|不续签|不再续签|辞退|解除(?!劳动关系证明|证明))|(?<!没有)(?<!不是)(?<!没)(?<!未)被(?:公司)?(?:裁员|裁|辞退)",
             ),
             (
                 "unemployment_registered",
@@ -558,7 +568,7 @@ def _extract_fs001_facts(
             ),
             (
                 "seeking_work",
-                r"不(?:打算|想|准备|在)找工作|没有求职(?:要求|打算)?|暂时不找工作",
+                r"不(?:打算|想|准备|在)找工作|(?:没有|没)(?:在|想|打算)?找工作|没有求职(?:要求|打算)?|暂时不找工作",
                 r"(?:正在|还在|一直在|也在|在|打算|准备|想)找工作|有求职(?:要求|打算)|正在求职",
             ),
             (
@@ -609,7 +619,7 @@ def _extract_fs001_facts(
         else:
             duration = None
         if duration is not None and not re.search(
-            r"[吗么？?]|没满|不到|不满|最多|不确定", clause
+            r"[吗么？?]|没满|未满|不到|不满|不足|不够|最多|不确定", clause
         ):
             _add_update(
                 updates,
@@ -630,7 +640,7 @@ def _extract_fs001_facts(
                 clause,
             )
 
-        if re.search(r"(?:社保卡|卡)[^，。；！？,;]{0,10}(?:挂失|补办|制卡中|未激活|没激活)", clause):
+        if re.search(r"(?:社保卡|卡)[^，。；！？,;]{0,10}(?:挂失|丢了|遗失|补办|制卡中|未激活|没激活)", clause):
             _add_update(
                 updates, prev_facts, has_correction_cue, "card_usable", "set", False, clause
             )
@@ -700,7 +710,7 @@ def _extract_fs001_facts(
         # 严格区分“替人打听/咨询”与“委托他人代办”
         is_inquiry_only = bool(re.search(r"(?:帮|替)[^，。；！？,;]{0,6}(?:打听|问|咨询|查)", clause))
         if not is_inquiry_only and re.search(
-            r"代办|代领|委托(?:他人|别人)?|替[^，。；！？,;]{0,6}(?:办|领|申领)"
+            r"代办|代领|委托(?!书)(?:他人|别人)?|替[^，。；！？,;]{0,6}(?:办|领|申领)"
             r"|帮[^，。；！？,;]{0,6}(?:重新)?(?:办|领|申领)|让[^，。；！？,;]{0,6}(?:办|领|代)",
             clause,
         ):
@@ -863,6 +873,10 @@ def _extract_fs002_facts(
 
     if birth_setting == "facility" or pending == "birth_in_guangdong":
         for clause in clauses:
+            if "落户" in clause:
+                continue
+            if pending != "birth_in_guangdong" and not re.search(r"出生|生的|生下来|分娩|医院生", clause):
+                continue
             if re.search(r"外省|省外|不在广东|广东以外", clause):
                 _add_update(
                     updates,
@@ -1111,7 +1125,10 @@ def extract_facts(
 ) -> tuple[list[FactUpdate], list[str], bool]:
     """抽取结构化事实更新、歧义说明与无法确认标记。"""
     active = _active_text(text)
-    raw_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(active) if c.strip()]
+    raw_clauses = [
+        part.strip() for part in re.findall(r"[^，。；！？,;!?\n]+[？?]?", text)
+        if part.strip() and not _DISMISS_CLAUSE_RE.search(part)
+    ]
     ctx_matter = context.get("matter_id") if context else None
     prev_facts: Mapping[str, Any] = (
         context.get("facts") or {}
@@ -1139,29 +1156,32 @@ def extract_facts(
         else:
             certain_clauses.append(clause)
 
-    # 2. 再处理明确撤回子句（op="unset"）
-    active_clauses = _extract_unsets(certain_clauses, updates, prev_facts)
+    def extract_segment(clauses):
+        if matter == "FS-001":
+            _extract_fs001_facts(clauses, pending, updates, prev_facts, has_correction_cue)
+        elif matter == "FS-002":
+            _extract_fs002_facts(clauses, pending, updates, prev_facts, has_correction_cue)
+        elif matter in MATTER_TITLES:
+            _extract_other_matter_facts(matter, clauses, updates, prev_facts, has_correction_cue)
 
-    # 3. 按事项抽取明确事实
-    if matter == "FS-001":
-        _extract_fs001_facts(
-            active_clauses, pending, updates, prev_facts, has_correction_cue
-        )
-    elif matter == "FS-002":
-        _extract_fs002_facts(
-            active_clauses, pending, updates, prev_facts, has_correction_cue
-        )
-    elif matter in MATTER_TITLES:
-        _extract_other_matter_facts(
-            matter, active_clauses, updates, prev_facts, has_correction_cue
-        )
+    # A withdrawal divides the turn into segments, preserving spoken order.
+    segment = []
+    for clause in certain_clauses:
+        withdrawals: list[FactUpdate] = []
+        if not _extract_unsets([clause], withdrawals, prev_facts):
+            extract_segment(segment)
+            segment = []
+            updates.extend(withdrawals)
+        elif not re.search(r"是不是|有没有|是否|会不会", clause):
+            segment.append(clause)
+    extract_segment(segment)
 
     # 4. 纯短答（是/不是/没有了）仅结合明确的布尔 pending_field 解析
     extracted_fields = {item.field for item in updates}
     stripped = text.strip()
     if (
         isinstance(pending, str)
-        and pending in BOOL_FACT_FIELDS
+        and pending in BOOL_FACT_FIELDS - {"involuntary_job_loss"}
         and pending not in extracted_fields
         and _YES_NO_SHORT_RE.fullmatch(stripped)
     ):
@@ -1316,8 +1336,13 @@ def interpret_turn_v1(request: Mapping[str, Any]) -> dict[str, Any]:
     context = request.get("context")
     candidates, matter_question, matter_ambiguities = detect_matters(text, context)
     primary_matter = candidates[0] if candidates else None
-    goal = detect_goal(text, primary_matter, context)
     subject_id = detect_subject(text)
+    if context and (
+        context.get("matter_id") != primary_matter or
+        (subject_id is not None and subject_id != (context.get("subject_id") or "self"))
+    ):
+        context = None
+    goal = detect_goal(text, primary_matter, context)
     fact_updates, fact_ambiguities, cannot_confirm = extract_facts(
         text, primary_matter, context
     )
@@ -1361,3 +1386,7 @@ def interpret_turn_for_workflow(
     v1_result = interpret_turn_v1(request)
     return to_interpretation(v1_result, default_query=text)
 
+
+def interpret_pending_matter(text: str, candidates: tuple[str, ...]) -> Interpretation:
+    request = {"api_version": API_VERSION, "text": text, "context": {"matter_candidates": candidates}}
+    return to_interpretation(interpret_turn_v1(request), default_query=text)

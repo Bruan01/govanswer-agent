@@ -4,7 +4,7 @@ from importlib.resources import files
 import json
 from typing import Optional
 
-from .interpreter import interpret_turn_for_workflow
+from .interpreter import interpret_pending_matter, interpret_turn_for_workflow
 from .workflow import (
     Assessment, Case, Evidence, Interpretation, Question, Reference, Statement, Workflow,
 )
@@ -217,4 +217,7 @@ class PilotEvidence:
 
 
 def create_pilot_workflow() -> Workflow:
-    return Workflow(PILOT_VERSIONS, interpret_turn, evaluate_case, PilotEvidence())
+    return Workflow(
+        PILOT_VERSIONS, interpret_turn, evaluate_case, PilotEvidence(),
+        interpret_pending=interpret_pending_matter,
+    )
