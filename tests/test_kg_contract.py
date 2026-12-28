@@ -7,7 +7,7 @@ import unittest
 
 from govanswer.kg import KnowledgeGraph, evaluate_case
 from govanswer.kg.compare import load_eval_cases, run_evaluation
-from govanswer.interpreter import interpret_turn_v1
+from govanswer.interpretation.interpreter import interpret_turn_v1
 
 
 def request(matter, goal, facts, version=None):

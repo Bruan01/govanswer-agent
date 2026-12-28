@@ -7,11 +7,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from govanswer.interpreter import VALID_GOALS, interpret_turn_v1
+from govanswer.interpretation.interpreter import VALID_GOALS, interpret_turn_v1
 from govanswer.kg.query import KnowledgeGraph
-from govanswer.knowledge import Index, load_documents
-from govanswer.pilot import create_pilot_workflow
-from govanswer.workflow import Session
+from govanswer.retrieval.knowledge import Index, load_documents
+from govanswer.app.pilot import create_pilot_workflow
+from govanswer.app.workflow import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "data/foshan"

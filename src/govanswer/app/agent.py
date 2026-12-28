@@ -7,7 +7,7 @@ from typing import Optional
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .knowledge import Document, Index
+from ..retrieval.knowledge import Document, Index
 
 
 class GovAgent:

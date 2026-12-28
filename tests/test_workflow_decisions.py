@@ -5,8 +5,8 @@ import subprocess
 import sys
 import unittest
 
-from govanswer.pilot import PILOT_VERSIONS, create_pilot_workflow
-from govanswer.workflow import (
+from govanswer.app.pilot import PILOT_VERSIONS, create_pilot_workflow
+from govanswer.app.workflow import (
     Assessment, Evidence, Interpretation, Question, Reference, Session, Statement, Workflow,
 )
 

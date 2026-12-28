@@ -17,7 +17,7 @@ import json
 import time
 from pathlib import Path
 
-from chunking import read_guides, struct_split, fixed_split, finalize_chunks
+from govanswer.retrieval.chunking import read_guides, struct_split, fixed_split, finalize_chunks
 from embeddings import get_dashscope_api_key, resolve_embedding_config
 from retrieval import BM25Index, VectorIndex
 

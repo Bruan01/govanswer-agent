@@ -117,7 +117,7 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
                     self.send_json(200, {"status": "ok"})
                 elif path in STATIC:
                     name, content_type = STATIC[path]
-                    body = files("govanswer").joinpath("static").joinpath(name).read_bytes()
+                    body = files("govanswer.app").joinpath("static").joinpath(name).read_bytes()
                     self.respond(200, body, content_type)
                 elif path == "/api/conversations":
                     self.send_json(200, app.own_conversations(self.owner()))

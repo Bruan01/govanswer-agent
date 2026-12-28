@@ -1,9 +1,9 @@
 """Cases that must keep the same meaning across turns and entry points."""
 import unittest
 
-from govanswer.interpreter import interpret_turn_for_workflow
-from govanswer.pilot import create_pilot_workflow
-from govanswer.workflow import Case, Session
+from govanswer.interpretation.interpreter import interpret_turn_for_workflow
+from govanswer.app.pilot import create_pilot_workflow
+from govanswer.app.workflow import Case, Session
 
 
 class ReviewRegressions(unittest.TestCase):
