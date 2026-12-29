@@ -72,8 +72,8 @@ class ToolContext:
             parsed = self.workflow.interpret_current(self.text, self.state)
             self.parsed = parsed
             if parsed.dialogue_act:
-                self.scope = "social"
-                return {"status": "social", "dialogue_act": parsed.dialogue_act}
+                self.scope = "capabilities" if parsed.dialogue_act == "capabilities" else "social"
+                return {"status": self.scope, "dialogue_act": parsed.dialogue_act}
             candidates = parsed.candidates
             if len(candidates) > 1:
                 self.scope = "matter_unclear"
@@ -191,6 +191,9 @@ class ToolContext:
             raise ProviderError("模型未调用问题理解工具。")
         if self.scope == "social":
             return turn_data(social_reply(self.state, self.parsed.dialogue_act))
+        if self.scope == "capabilities":
+            topics = self.corpus.topics if self.corpus else ()
+            return turn_data(self.workflow.describe_capabilities(self.state, topics))
         if self.scope == "matter_unclear":
             question = self.parsed.matter_question or (
                 "请先确认您要咨询的办理事项。" if self.state.ambiguous_text else ASK_MATTER
@@ -288,7 +291,7 @@ class ReactAgent:
         if context.scope == "lookup":
             context.call("search_foshan")
             return context.result()
-        if context.scope in {"social", "matter_unclear", "clarify_region"}:
+        if context.scope in {"social", "capabilities", "matter_unclear", "clarify_region"}:
             return context.result()
         return turn_data(self.workflow.handle_turn(state, text))
 
@@ -302,7 +305,7 @@ class ReactAgent:
         context = ToolContext(self.workflow, state, text, self.corpus)
         messages = [{"role": "system", "content": (
             "你是佛山市政务咨询 Agent。通过工具交替查询和观察，再回答或追问。"
-            "每轮先调用 understand_question。返回 ok 时查询 evaluate_case 和 retrieve_evidence；返回 lookup 时调用 search_foshan。返回 social、clarify_matter、clarify_region 或 unsupported 时停止工具调用。"
+            "每轮先调用 understand_question。返回 ok 时查询 evaluate_case 和 retrieve_evidence；返回 lookup 时调用 search_foshan。返回 social、capabilities、clarify_matter、clarify_region 或 unsupported 时停止工具调用。"
             "工具查询本地图谱和佛山指南快照，禁止宣称已查询实时办事系统。"
             "事实只来自用户明确表述；缺失不等于否。只问会改变当前目标答案的缺项。"
             "有多个事项候选先澄清；超出覆盖范围明确说明。条件和材料结论必须来自工具。"

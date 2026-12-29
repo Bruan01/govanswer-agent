@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Optional
 
 from ..contracts import Case, Evidence, Interpretation, Reference
+from ..interpretation.interpreter import MATTER_TITLES
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,24 @@ class Workflow:
         self.retrieve_evidence = retrieve_evidence
         self.interpret_pending = interpret_pending
 
+    def describe_capabilities(self, state: Session, reference_topics=()) -> Turn:
+        titles = {**MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
+        rule_matters = "、".join(titles.get(matter, matter) for matter in sorted(self.supported))
+        search_matters = "、".join(
+            titles[matter] for matter in sorted(reference_topics)
+            if matter in titles and matter not in self.supported
+        )
+        lines = []
+        if rule_matters:
+            lines.append(f"在三水区，我可以逐步帮您核对{rule_matters}的办理条件和材料。")
+        if search_matters:
+            lines.append(f"佛山办事资料还覆盖{search_matters}。能查到的资料因办理地区而异。")
+        lines.append("告诉我想办的事和所在区，我可以继续帮您查。")
+        return Turn(
+            state, "answer", "\n\n".join(lines),
+            decision=Decision("capabilities", "说明当前可查询的事项范围。"),
+        )
+
     def interpret_current(self, text: str, state: Session) -> Interpretation:
         if state.ambiguous_candidates and self.interpret_pending is not None:
             return self.interpret_pending(text, state.ambiguous_candidates)
@@ -111,6 +130,8 @@ class Workflow:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
         parsed = self.interpret_current(text, state)
+        if parsed.dialogue_act == "capabilities":
+            return self.describe_capabilities(state)
         if parsed.dialogue_act:
             return social_reply(state, parsed.dialogue_act)
         candidates = parsed.candidates

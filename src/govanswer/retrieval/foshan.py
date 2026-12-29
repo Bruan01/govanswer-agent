@@ -81,9 +81,10 @@ class FoshanCorpus:
                 for topic in topics:
                     groups[topic, region].append(doc)
         self.indexes = {key: Index(documents) for key, documents in groups.items()}
+        self.topics = frozenset(topic for topic, _ in self.indexes)
 
     def covers(self, matter: str) -> bool:
-        return any(topic == matter for topic, _ in self.indexes)
+        return matter in self.topics
 
     def search(self, matter: str, query: str, region: str) -> tuple[Evidence, ...]:
         index = self.indexes.get((matter, region))

@@ -1339,12 +1339,30 @@ def rewrite_query(
     return " ".join(segments)
 
 
-def _social_act(text: str) -> str:
+def _dialogue_act(text: str, has_context: bool) -> str:
     text = text.strip().rstrip("。！!？?～~").strip()
     if re.fullmatch(r"你好[呀啊嘛]?|您好[呀啊]?|哈[喽啰]|嗨|hi|hello|早上好|下午好|晚上好|在吗", text, re.IGNORECASE):
         return "greeting"
     if re.fullmatch(r"谢谢(?:你|您|啦)?|多谢|感谢(?:你|您)|辛苦了", text):
         return "thanks"
+
+    question = re.sub(r"^(?:你好|您好|请问)[，,！!\s]*", "", text)
+    if re.fullmatch(
+        r"(?:你|您|这个助手|这个系统)?(?:可以|能|支持)(?:帮我)?(?:做|办|办理|查|查询)?(?:哪些|什么)(?:政务)?(?:事项|业务|服务|问题)?"
+        r"|(?:你|您|这个助手|这个系统)(?:有)?(?:哪些|什么)功能"
+        r"|(?:支持事项|服务范围|支持范围)(?:有(?:哪些|什么)|是什么)?"
+        r"|(?:还有|除此之外(?:还)?)(?:哪些|什么)(?:办事)?(?:事项|业务|服务)"
+        r"|除了(?:这[些几三]种|这些事项)(?:还)?(?:能|可以)(?:查|办)(?:什么|哪些(?:事项|业务))",
+        question,
+    ):
+        return "capabilities"
+    if not has_context and re.fullmatch(
+        r"我(?:可以|能)(?:做|办)(?:什么|哪些(?:事项|业务))"
+        r"|(?:就|只)有(?:这|那)(?:三|几|[0-9]+)种(?:吗|么)?"
+        r"|(?:还有|有没有)别的(?:吗|么)?",
+        question,
+    ):
+        return "capabilities"
     return ""
 
 
@@ -1355,8 +1373,10 @@ def interpret_turn_v1(request: Mapping[str, Any]) -> dict[str, Any]:
         return error
 
     text = request["text"]
-    dialogue_act = _social_act(text)
-    context = None if dialogue_act else request.get("context")
+    context = request.get("context")
+    dialogue_act = _dialogue_act(text, bool(context))
+    if dialogue_act:
+        context = None
     candidates, matter_question, matter_ambiguities = detect_matters(text, context)
     primary_matter = candidates[0] if candidates else None
     subject_id = detect_subject(text)

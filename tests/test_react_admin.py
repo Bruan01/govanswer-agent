@@ -109,6 +109,35 @@ class ReactTests(unittest.TestCase):
 
         self.assertEqual(workflow.handle_turn(Session(), "你好").decision.reason, "social")
 
+    def test_capability_questions_use_the_loaded_service_catalog(self):
+        workflow = create_pilot_workflow()
+        with TemporaryDirectory() as directory:
+            row = {"id": "card", "kind": "faq", "topic_ids": ["FS-003"], "region_code": "440607",
+                   "region": "佛山市三水区", "url": "https://example.org/card", "usage": "reference",
+                   "title": "社保卡补领", "text": "三水区社保卡补领参考资料。"}
+            Path(directory, "faqs.jsonl").write_text(json.dumps(row), encoding="utf-8")
+            agent = ReactAgent(workflow, FakeProvider(), FoshanCorpus(directory))
+            for config in (configured(), DEFAULT_CONFIG):
+                with self.subTest(react=bool(config["api_key"])):
+                    first = agent.run(Session(), "我可以做什么？", config)
+                    follow_up = agent.run(decode_state(first["runtime_state"]), "只有这三种吗？", config)
+                    for result in (first, follow_up):
+                        self.assertEqual(result["decision"]["reason"], "capabilities")
+                        self.assertIn("失业保险金申领", result["reply"])
+                        self.assertIn("社会保障卡补领", result["reply"])
+                        self.assertNotIn("生育津贴", result["reply"])
+                        self.assertEqual(result["sources"], [])
+                        if config["api_key"]:
+                            self.assertEqual([row["tool"] for row in result["trace"]], ["understand_question"])
+
+        vague = workflow.handle_turn(Session(), "我想咨询一下")
+        self.assertEqual(vague.action, "clarify_matter")
+        request = workflow.handle_turn(Session(), "你好，失业保险金怎么办？")
+        self.assertEqual(request.case.matter, "FS-001")
+        short = workflow.handle_turn(request.state, "只有这三种吗？")
+        self.assertEqual(short.case.matter, "FS-001")
+        self.assertEqual(short.decision.reason, "missing_facts")
+
     def test_missing_credentials_fall_back_without_a_network_request(self):
         with patch("govanswer.app.provider.build_opener") as opener:
             result = ReactAgent(create_pilot_workflow(), SiliconFlow()).run(
