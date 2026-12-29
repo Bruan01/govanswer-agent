@@ -63,9 +63,31 @@ The [2026-12-28 snapshot](data/foshan/stage1/20261228/) counts each source recor
 | FAQs | 662 | 0 | 458 |
 | **Total** | **958** | **223** | **741** |
 
-The public repository includes source metadata for articles and FAQs. Follow the [collection guide](docs/foshan-collection.md) to build a full local export, then restart the server to load `var/foshan/export/`. The index excludes 214 date-sensitive records and 3 records on hold. The 741 reference records yield 892 passages.
+The public repository includes source metadata for articles and FAQs. Follow the [collection guide](docs/foshan-collection.md) to build a full local export, then restart the server in file mode to load `var/foshan/export/`. The index excludes 214 date-sensitive records and 3 records on hold. The 741 reference records yield 892 passages.
 
 The collection database at `var/foshan/crawl.sqlite3` stores sources and version history. The application database at `var/govanswer.sqlite3` stores conversations, model settings, and the administrator password hash. Both stay local.
+
+## Knowledge browser
+
+Sign in to the admin console and select **知识库**. Both views are read-only.
+
+- **Knowledge graph (KG)** uses the same graph as the assistant. Search by name, ID or type, follow directed edges, and inspect node properties and quoted evidence. The current snapshot contains 392 nodes and 434 edges.
+- **Retrieval sources (RAG)** uses PostgreSQL. Filter by district, service, source type or indexing status, and search by title or exact ID. Pages contain 10, 20 or 50 records. Source text and indexed passages load on demand.
+
+### Enable PostgreSQL
+
+Run these commands from the repository root in your activated virtual environment. The example uses Docker Compose and the public snapshot for a new database. For a complete local export, replace the import path with `var/foshan/export`. Each import replaces the current RAG snapshot.
+
+```bash
+python -m pip install -e '.[postgres]'
+mkdir -p var
+test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
+docker compose up -d --wait rag
+govanswer rag-import --foshan-export data/foshan/stage1/20261228
+govanswer serve --port 8011
+```
+
+Open the [graph](http://127.0.0.1:8011/admin#kg) or [source browser](http://127.0.0.1:8011/admin#rag). Import again after refreshing the export. For an external database, set `GOVANSWER_RAG_DSN` and enable the `pg_trgm` extension. Without PostgreSQL, graph browsing and file-based retrieval remain available.
 
 ## Modules and maintainers
 

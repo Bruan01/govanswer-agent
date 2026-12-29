@@ -15,6 +15,7 @@ from .admin_auth import AdminAuth
 from .application import MAX_TURNS, Application, RequestError, chat_input
 from .provider import ProviderError, validate_config
 from .storage import Store, now
+from .knowledge import knowledge_view
 from .pilot import create_pilot_workflow
 from .workflow import Session
 
@@ -27,6 +28,8 @@ STATIC = {
     "/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/admin": ("admin.html", "text/html; charset=utf-8"),
     "/assets/admin.css": ("admin.css", "text/css; charset=utf-8"),
+    "/assets/knowledge.js": ("knowledge.js", "text/javascript; charset=utf-8"),
+    "/assets/knowledge.css": ("knowledge.css", "text/css; charset=utf-8"),
     "/assets/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
 }
 
@@ -127,7 +130,13 @@ def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=No
                     self.send_json(200, {"initialized": auth.initialized(), "authenticated": self.authenticated()})
                 elif path.startswith("/api/admin/"):
                     self.require_admin()
-                    if path == "/api/admin/settings":
+                    if path.startswith("/api/admin/knowledge/"):
+                        try:
+                            view = knowledge_view(path.removeprefix("/api/admin/knowledge/"), parsed.query, corpus)
+                        except OSError:
+                            raise RequestError(503, "知识库连接暂时不可用，请稍后重试。") from None
+                        self.send_json(200, view)
+                    elif path == "/api/admin/settings":
                         self.send_json(200, app.public_settings())
                     elif path == "/api/admin/conversations":
                         query = parse_qs(parsed.query)

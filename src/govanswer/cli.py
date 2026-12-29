@@ -1,12 +1,14 @@
 """Command line and local HTTP entry points."""
 
 import argparse
+from contextlib import ExitStack
 from dataclasses import asdict
 import json
 import sys
 
 from .app.agent import GovAgent
 from .retrieval.foshan import load_foshan_corpus
+from .retrieval.postgres import PostgresCorpus, connection_string, import_snapshot
 from .retrieval.knowledge import Index, load_documents
 from .app.pilot import create_pilot_workflow
 from .app.workflow import Session
@@ -14,10 +16,14 @@ from .app.web import create_server
 
 
 def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var", foshan_export=None) -> None:
-    corpus = load_foshan_corpus(foshan_export)
-    with create_server(agent, host, port, data_dir=data_dir, corpus=corpus) as server:
+    dsn = None if foshan_export else connection_string(data_dir)
+    corpus = PostgresCorpus(dsn) if dsn else load_foshan_corpus(foshan_export)
+    with ExitStack() as stack:
+        if dsn:
+            stack.callback(corpus.close)
+        server = stack.enter_context(create_server(agent, host, port, data_dir=data_dir, corpus=corpus))
         if corpus:
-            print(f"佛山资料索引：{corpus.record_count} 条参考记录", flush=True)
+            print(f"{type(corpus).__name__} 佛山资料索引：{corpus.record_count} 条参考记录", flush=True)
         print(f"GovAnswer listening on http://{host}:{server.server_port}", flush=True)
         print(f"管理后台：http://{host}:{server.server_port}/admin", flush=True)
         try:
@@ -94,7 +100,10 @@ def main() -> None:
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8000)
     server.add_argument("--data-dir", default="var", help="会话与管理配置的本地保存目录")
-    server.add_argument("--foshan-export", help="佛山采集导出目录，默认优先使用 var/foshan/export")
+    server.add_argument("--foshan-export", help="强制使用指定文件目录，默认优先使用已配置的 PostgreSQL")
+    ingest = commands.add_parser("rag-import", help="将完整导出导入 PostgreSQL，替换现有 RAG 快照")
+    ingest.add_argument("--data-dir", default="var")
+    ingest.add_argument("--foshan-export", default="var/foshan/export")
     kg = commands.add_parser(
         "kg", help="政务知识图谱：构建、查询与条件判断",
         description="政务知识图谱（12 份指南）。子命令：build / list / show / facts / query / diff。",
@@ -104,6 +113,16 @@ def main() -> None:
     kg.add_argument("kg_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.command == "rag-import":
+            dsn = connection_string(args.data_dir)
+            if not dsn:
+                parser.error("请先配置 GOVANSWER_RAG_DSN 或本地 PostgreSQL。")
+            import psycopg
+            try:
+                print(json.dumps(import_snapshot(dsn, args.foshan_export), ensure_ascii=False))
+            except psycopg.Error as exc:
+                parser.error(f"PostgreSQL 导入失败（{exc.sqlstate or type(exc).__name__}），请检查服务、权限和数据。")
+            return
         if args.command == "kg":
             from .kg.cli import main as kg_main
             raise SystemExit(kg_main(args.kg_args))
@@ -118,6 +137,10 @@ def main() -> None:
                              ensure_ascii=False, indent=2))
         else:
             serve(agent, args.host, args.port, args.data_dir, args.foshan_export)
+    except ModuleNotFoundError as exc:
+        if exc.name not in ("psycopg", "psycopg_pool"):
+            raise
+        parser.error("请先安装 PostgreSQL 依赖：python -m pip install -e '.[postgres]'")
     except (ValueError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)

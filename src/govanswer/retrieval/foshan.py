@@ -109,24 +109,30 @@ class FoshanCorpus:
         index = self.indexes.get((matter, region))
         if index is None:
             return ()
-        hits = {}
-        loss_terms = " 遗失 挂失 补领" if re.search(r"丢了|丢失|弄丢|不见", query) else ""
-        query = query.replace("社保卡", "社会保障卡 社保卡") + loss_terms
-        candidates = index.search(query, top_k=12)
-        if matter == "FS-007":
-            # Multi-topic guides share a title across chunks for first issue,
-            # exchange and reissue. Require reissue evidence in the body itself.
-            candidates = [doc for doc in candidates if re.search(r"补发|补办|遗失|被盗", doc.text)]
-            candidates.sort(key=lambda doc: "遗失补发" not in doc.text)
-        for doc in candidates:
-            source = self.evidence[doc.id]
-            # Repeated FAQ entries and multiple chunks from one record should
-            # not crowd out other evidence in the short chat response.
-            key = (source.title, source.source_id if source.lines and matter != "FS-007" else source.text)
-            hits.setdefault(key, replace(source, matter=matter))
-            if len(hits) == 3:
-                break
-        return tuple(hits.values())
+        candidates = index.search(expand_query(query), top_k=12)
+        return select_hits(matter, [self.evidence[doc.id] for doc in candidates])
+
+
+def expand_query(query):
+    loss_terms = " 遗失 挂失 补领" if re.search(r"丢了|丢失|弄丢|不见", query) else ""
+    return query.replace("社保卡", "社会保障卡 社保卡") + loss_terms
+
+
+def select_hits(matter, candidates):
+    hits = {}
+    if matter == "FS-007":
+        # Multi-topic guides share a title across chunks for first issue,
+        # exchange and reissue. Require reissue evidence in the body itself.
+        candidates = [doc for doc in candidates if re.search(r"补发|补办|遗失|被盗", doc.text)]
+        candidates.sort(key=lambda doc: "遗失补发" not in doc.text)
+    for source in candidates:
+        # Repeated FAQ entries and multiple chunks from one record should
+        # not crowd out other evidence in the short chat response.
+        key = (source.title, source.source_id if source.lines and matter != "FS-007" else source.text)
+        hits.setdefault(key, replace(source, matter=matter))
+        if len(hits) == 3:
+            break
+    return tuple(hits.values())
 
 
 def load_foshan_corpus(export=None):

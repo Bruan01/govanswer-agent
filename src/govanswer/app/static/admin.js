@@ -24,6 +24,7 @@ async function api(path, data, method) {
   return result;
 }
 function showAuth() {
+  knowledge.clear();
   $('#auth-view').hidden = false; $('#admin-view').hidden = true;
   $('#confirm-wrap').hidden = state.initialized;
   $('#confirm-password').required = !state.initialized;
@@ -41,17 +42,23 @@ async function start() {
 async function showAdmin() {
   $('#auth-view').hidden = true; $('#admin-view').hidden = false;
   state.initialized = true; state.authenticated = true;
-  await switchView(state.view);
+  await switchView(['#kg', '#rag'].includes(location.hash) ? 'knowledge' : state.view);
 }
 async function switchView(view) {
   state.view = view;
-  $('#conversations-view').hidden = view !== 'conversations';
-  $('#settings-view').hidden = view !== 'settings';
-  $('#nav-conversations').classList.toggle('active', view === 'conversations');
-  $('#nav-settings').classList.toggle('active', view === 'settings');
-  $('#breadcrumb').textContent = view === 'conversations' ? '会话记录' : '模型与 API';
+  const names = { conversations: '会话记录', knowledge: '知识库', settings: '模型与 API' };
+  for (const name of Object.keys(names)) {
+    $('#' + name + '-view').hidden = view !== name;
+    $('#nav-' + name).classList.toggle('active', view === name);
+  }
+  $('#breadcrumb').textContent = names[view];
+  if (view !== 'knowledge') {
+    knowledge.clear();
+    if (location.hash) history.replaceState(null, '', location.pathname);
+  }
   try {
     if (view === 'conversations') await refreshList();
+    else if (view === 'knowledge') knowledge.open(location.hash === '#rag' ? 'rag' : 'kg');
     else {
       $('#settings-form').hidden = true;
       try { await loadSettings(); } finally { $('#settings-form').hidden = false; }
@@ -178,6 +185,7 @@ $('#auth-form').onsubmit = async event => {
   finally { $('#auth-submit').disabled = false; }
 };
 $('#nav-conversations').onclick = () => switchView('conversations');
+$('#nav-knowledge').onclick = () => switchView('knowledge');
 $('#nav-settings').onclick = () => switchView('settings');
 $('#refresh-list').onclick = () => busy($('#refresh-list'), refreshList);
 $('#search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.page = 1; refreshList().catch(error => toast(error.message)); }, 300); };

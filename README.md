@@ -63,9 +63,31 @@ govanswer serve --port 8000
 | 常见问答 | 662 | 0 | 458 |
 | **合计** | **958** | **223** | **741** |
 
-公开仓库保留知识条目和问答的来源索引。按 [采集说明](docs/foshan-collection.md) 在本机生成完整导出后，重启网页服务即可加载 `var/foshan/export/`。完整导出中有 214 条需要核对业务发生日期，另有 3 条暂停使用，这两类均未进入检索。完整导出的 741 条参考记录共切分为 892 个片段。
+公开仓库保留知识条目和问答的来源索引。按 [采集说明](docs/foshan-collection.md) 在本机生成完整导出后，文件模式下重启网页服务即可加载 `var/foshan/export/`。完整导出中有 214 条需要核对业务发生日期，另有 3 条暂停使用，这两类均未进入检索。完整导出的 741 条参考记录共切分为 892 个片段。
 
 采集库 `var/foshan/crawl.sqlite3` 保存来源和版本历史。应用库 `var/govanswer.sqlite3` 保存会话、模型配置和管理员密码哈希。两者都留在本地。
+
+## 后台知识库
+
+登录管理后台，点击 **知识库**。两个视图都只供查看。
+
+- **知识图谱 · KG** 使用问答服务加载的图谱。按名称、编号或类型找节点，沿箭头查看相邻节点、关系类型、属性和指南原文。当前快照有 392 个节点和 434 条关系。
+- **检索资料 · RAG** 使用 PostgreSQL。按地区、事项、类别和检索状态筛选，按标题或完整 ID 搜索。列表每页 10、20 或 50 条，打开详情才加载原文和检索片段。
+
+### 启用 PostgreSQL
+
+在仓库根目录、已激活的虚拟环境中执行。下例用 Docker Compose 和仓库公开快照初始化新库。已有完整导出时，把导入路径换成 `var/foshan/export`。每次导入会替换当前 RAG 快照。
+
+```bash
+python -m pip install -e '.[postgres]'
+mkdir -p var
+test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
+docker compose up -d --wait rag
+govanswer rag-import --foshan-export data/foshan/stage1/20261228
+govanswer serve --port 8011
+```
+
+打开 [图谱](http://127.0.0.1:8011/admin#kg) 或 [检索资料](http://127.0.0.1:8011/admin#rag)。新采集的资料需再次导入。未配置 PostgreSQL 时，网页保留文件检索和图谱浏览。详见[连接与更新说明](docs/usage.md#后台知识库)。
 
 ## 模块与分工
 
