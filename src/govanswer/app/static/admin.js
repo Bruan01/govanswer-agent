@@ -123,15 +123,15 @@ async function showConversation(id) {
 }
 function collectSettings() {
   return { base_url: $('#base-url').value, model: $('#model-id').value.trim(), api_key: $('#api-key').value.trim(),
-    enabled: $('#api-enabled').checked, temperature: Number($('#temperature').value),
+    temperature: Number($('#temperature').value),
     max_tokens: Number($('#max-tokens').value), timeout: Number($('#timeout').value), max_steps: Number($('#max-steps').value) };
 }
 function connectionStatus(config, test) {
   const badge = $('#connection-status'); badge.classList.remove('connected');
   if (!config.key_configured) badge.textContent = '等待 API Key';
   else if (!config.model) badge.textContent = '等待选择模型';
-  else if (test?.ok && test.saved_config) { badge.textContent = config.enabled ? '已测试 · ReAct 已启用' : '已测试 · 尚未启用'; badge.classList.add('connected'); }
-  else badge.textContent = config.enabled ? '已配置 · 等待测试' : '已配置 · 尚未启用';
+  else if (test?.ok && test.saved_config) { badge.textContent = '已测试 · ReAct 可用'; badge.classList.add('connected'); }
+  else badge.textContent = '已保存 · ReAct 已配置';
 }
 function showTest(test) {
   const box = $('#test-result'); box.hidden = !test;
@@ -146,7 +146,6 @@ async function loadSettings() {
   $('#api-key').value = ''; $('#api-key').placeholder = config.key_configured ? '密钥已保存，留空保持不变' : '稍后填写 API Key';
   $('#key-state').textContent = config.key_configured ? '已保存 · 后端保管' : '尚未填写';
   $('#clear-key').disabled = !config.key_configured;
-  $('#api-enabled').checked = config.enabled;
   for (const [id, field] of [['temperature', 'temperature'], ['max-tokens', 'max_tokens'], ['timeout', 'timeout'], ['max-steps', 'max_steps']]) $('#' + id).value = config[field];
   connectionStatus(config, data.last_test); showTest(data.last_test);
 }
@@ -189,7 +188,7 @@ $('#close-detail').onclick = () => $('#conversation-dialog').close();
 $('#conversation-dialog').onclick = event => { if (event.target === $('#conversation-dialog')) $('#conversation-dialog').close(); };
 $('#settings-form').onsubmit = event => { event.preventDefault(); busy($('#save-settings'), async () => { await saveSettings(); toast('配置已保存'); }); };
 $('#load-models').onclick = () => busy($('#load-models'), async () => {
-  const data = await api('models', { ...collectSettings(), enabled: false });
+  const data = await api('models', collectSettings());
   const list = $('#model-options'); list.replaceChildren();
   data.models.forEach(model => { const option = el('option'); option.value = model; list.append(option); });
   $('#model-id').focus(); toast(`已获取 ${data.models.length} 个可用聊天模型`);
@@ -200,8 +199,8 @@ $('#test-api').onclick = () => busy($('#test-api'), async () => {
   $('#settings-message').textContent = result.ok ? '连接测试通过。工具调用仍以实际问答轨迹为准。' : '请检查配置后重试。';
 });
 $('#clear-key').onclick = async () => {
-  if (!confirm('清除已保存的 API Key，并关闭模型调度？')) return;
-  try { await api('settings', { clear_key: true, enabled: false }); await loadSettings(); toast('密钥已清除，已切回本地流程'); }
+  if (!confirm('清除已保存的 API Key？')) return;
+  try { await api('settings', { clear_key: true }); await loadSettings(); toast('密钥已清除'); }
   catch (error) { toast(error.message); }
 };
 $('#logout').onclick = async () => { try { await api('logout', {}); state.authenticated = false; showAuth(); } catch (error) { toast(error.message); } };

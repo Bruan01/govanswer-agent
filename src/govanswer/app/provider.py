@@ -8,7 +8,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 DEFAULT_CONFIG = {
     "provider": "siliconflow", "base_url": "https://api.siliconflow.cn/v1",
-    "model": "", "enabled": False, "temperature": 0.2, "max_tokens": 1024,
+    "model": "", "temperature": 0.2, "max_tokens": 1024,
     "timeout": 30, "api_key": "",
     "max_steps": 8,
 }
@@ -27,8 +27,8 @@ class NoRedirect(HTTPRedirectHandler):
 def validate_config(data, previous):
     if not isinstance(data, dict):
         raise ValueError("配置应为 JSON 对象。")
-    config = {**DEFAULT_CONFIG, **previous}
-    for key in ("base_url", "model", "enabled", "temperature", "max_tokens", "timeout", "max_steps"):
+    config = {key: previous.get(key, default) for key, default in DEFAULT_CONFIG.items()}
+    for key in ("base_url", "model", "temperature", "max_tokens", "timeout", "max_steps"):
         if key in data:
             config[key] = data[key]
     if not isinstance(config["base_url"], str) or config["base_url"].rstrip("/") not in BASE_URLS:
@@ -37,8 +37,6 @@ def validate_config(data, previous):
     if not isinstance(config["model"], str) or len(config["model"]) > 200:
         raise ValueError("模型 ID 格式不正确。")
     config["model"] = config["model"].strip()
-    if type(config["enabled"]) is not bool:
-        raise ValueError("启用状态应为布尔值。")
     for key, lower, upper in (("temperature", 0, 2), ("max_tokens", 64, 8192), ("timeout", 5, 60), ("max_steps", 2, 12)):
         value = config[key]
         if type(value) not in (int, float) or not lower <= value <= upper:
@@ -52,8 +50,6 @@ def validate_config(data, previous):
         if not isinstance(key, str) or not 8 <= len(key) <= 512 or any(c.isspace() for c in key):
             raise ValueError("API Key 格式不正确。")
         config["api_key"] = key
-    if config["enabled"] and (not config["api_key"] or not config["model"]):
-        raise ValueError("请先填写 API Key 和模型 ID，再启用模型回答。")
     return config
 
 
@@ -114,6 +110,8 @@ class SiliconFlow:
             raise ProviderError("模型未返回有效回答正文。") from None
 
     def step(self, config, messages, tools):
+        if not config.get("model"):
+            raise ProviderError("请先在管理后台保存 API Key 和模型 ID。")
         result = self.request(config, "/chat/completions", {
             "model": config["model"], "messages": messages, "tools": tools,
             "tool_choice": "auto", "stream": False, "temperature": config["temperature"],

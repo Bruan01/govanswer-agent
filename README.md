@@ -29,7 +29,7 @@ python -m pip install -e .
 govanswer serve --port 8000
 ```
 
-打开 [聊天网页](http://127.0.0.1:8000)。试点默认可离线运行。使用终端时运行 `govanswer chat --explain`。模型调度、HTTP 接口、自定义知识库和图谱命令见 [使用指南](docs/usage.md)。
+打开 [聊天网页](http://127.0.0.1:8000)。网页默认使用 ReAct，在 [管理后台](http://127.0.0.1:8000/admin) 保存 API Key 和模型一次即可。终端可运行 `govanswer chat --explain` 试用两项图谱规则。模型调度、HTTP 接口、自定义知识库和图谱命令见 [使用指南](docs/usage.md)。
 
 可以在同一会话中发送以下三条消息：
 
@@ -50,7 +50,7 @@ govanswer serve --port 8000
 
 CLI 位于 `src/govanswer/cli.py`，模块共用数据类型位于 `src/govanswer/contracts.py`。团队共用 [数据和人工评测集](data/foshan/README.md)，采集工具位于 [`collection/`](src/govanswer/collection)，检索基准位于 [`experiments/week1_retrieval/`](experiments/week1_retrieval)。
 
-主流程使用图谱指定的指南版本和行号取回证据。按关键词召回的结果可用于检索评测。网页与 CLI 共用规则查询和证据取回，本地模式和 ReAct 模式按相同规则生成结论。
+三水试点按图谱指定的版本和行号取证。网页也可按事项和区划检索佛山参考资料，例如在南海补发出生医学证明，或查询领取失业保险金期间的医保问题。
 
 ## 开发与评测
 
@@ -67,7 +67,7 @@ PYTHONPATH=src python3 scripts/foshan_eval.py --replay
 
 ## 当前范围
 
-图谱包含 12 份指南，多轮办事流程验证上述两个试点事项。指南来自固定快照，实际办理请查阅当前官方页面。模型工具调用可用本地协议桩验证，在线模型需要在管理后台另行配置和测试。
+图谱包含 12 份指南，两项三水试点提供多轮条件判定。佛山首批采集有 958 条来源记录，其中 741 条标为参考，可在加载完整本机导出后检索。其余记录需核对发生日期或处于暂停使用状态。来源来自采集快照，办理前可打开回答附带的官方链接核对。详细配置见 [佛山资料接入](docs/usage.md#接入佛山采集资料)。
 
 ## 许可证
 
