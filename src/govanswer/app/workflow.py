@@ -42,6 +42,9 @@ class Session:
     active: Optional[tuple[str, str]] = None
     ambiguous_text: str = ""
     ambiguous_candidates: tuple[str, ...] = ()
+    lookup_matter: str = ""
+    lookup_text: str = ""
+    lookup_region: str = ""
 
 
 @dataclass(frozen=True)

@@ -6,14 +6,18 @@ import json
 import sys
 
 from .app.agent import GovAgent
+from .retrieval.foshan import load_foshan_corpus
 from .retrieval.knowledge import Index, load_documents
 from .app.pilot import create_pilot_workflow
 from .app.workflow import Session
 from .app.web import create_server
 
 
-def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var") -> None:
-    with create_server(agent, host, port, data_dir=data_dir) as server:
+def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var", foshan_export=None) -> None:
+    corpus = load_foshan_corpus(foshan_export)
+    with create_server(agent, host, port, data_dir=data_dir, corpus=corpus) as server:
+        if corpus:
+            print(f"佛山资料索引：{corpus.record_count} 条参考记录", flush=True)
         print(f"GovAnswer listening on http://{host}:{server.server_port}", flush=True)
         print(f"管理后台：http://{host}:{server.server_port}/admin", flush=True)
         try:
@@ -90,6 +94,7 @@ def main() -> None:
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8000)
     server.add_argument("--data-dir", default="var", help="会话与管理配置的本地保存目录")
+    server.add_argument("--foshan-export", help="佛山采集导出目录，默认优先使用 var/foshan/export")
     kg = commands.add_parser(
         "kg", help="政务知识图谱：构建、查询与条件判断",
         description="政务知识图谱（12 份指南）。子命令：build / list / show / facts / query / diff。",
@@ -112,7 +117,7 @@ def main() -> None:
             print(json.dumps(agent.ask(args.question, args.region, args.top_k),
                              ensure_ascii=False, indent=2))
         else:
-            serve(agent, args.host, args.port, args.data_dir)
+            serve(agent, args.host, args.port, args.data_dir, args.foshan_export)
     except (ValueError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)

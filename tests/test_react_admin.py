@@ -22,6 +22,7 @@ from govanswer.app.react_agent import ReactAgent, decode_state
 from govanswer.app.storage import Store
 from govanswer.app.web import create_server
 from govanswer.app.workflow import Session
+from govanswer.retrieval.foshan import FoshanCorpus
 
 
 class FakeProvider:
@@ -30,21 +31,24 @@ class FakeProvider:
         self.calls = 0
 
     def step(self, config, messages, tools):
+        if not config["api_key"] or not config["model"]:
+            raise ProviderError("请先配置 API Key 和模型。")
         self.calls += 1
-        names = [message.get("tool_call_id") for message in messages if message["role"] == "tool"]
-        order = ("understand_question", "evaluate_case", "retrieve_evidence")
-        if len(names) < 3:
-            name = order[len(names)]
-            return {"role": "assistant", "content": None, "tool_calls": [
-                {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
-            ]}, {"total_tokens": 10}
-        rule = next(json.loads(message["content"])["assessment"] for message in messages
-                    if message.get("tool_call_id") == "evaluate_case")
-        if rule.get("question"):
-            text = rule["question"]["text"] + " [E1]"
+        observations = {msg["tool_call_id"]: json.loads(msg["content"]) for msg in messages if msg["role"] == "tool"}
+        understanding = observations.get("understand_question")
+        if not understanding:
+            name = "understand_question"
+        elif understanding["status"] == "lookup" and "search_foshan" not in observations:
+            name = "search_foshan"
+        elif understanding["status"] == "ok" and "evaluate_case" not in observations:
+            name = "evaluate_case"
+        elif understanding["status"] == "ok" and "retrieve_evidence" not in observations:
+            name = "retrieve_evidence"
         else:
-            text = rule["statements"][0]["text"] + " [E1]"
-        return {"role": "assistant", "content": text, "tool_calls": []}, {"total_tokens": 20}
+            return {"role": "assistant", "content": "测试用模型文本。", "tool_calls": []}, {"total_tokens": 20}
+        return {"role": "assistant", "content": None, "tool_calls": [
+            {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
+        ]}, {"total_tokens": 10}
 
     def models(self, config):
         if not config["api_key"]:
@@ -58,8 +62,8 @@ class FakeProvider:
                 "usage": {"total_tokens": 3}}
 
 
-def enabled():
-    return {**DEFAULT_CONFIG, "enabled": True, "api_key": "test-fixture-key", "model": "test/chat-model"}
+def configured():
+    return {**DEFAULT_CONFIG, "api_key": "test-fixture-key", "model": "test/chat-model"}
 
 
 class ReactTests(unittest.TestCase):
@@ -67,7 +71,7 @@ class ReactTests(unittest.TestCase):
         provider = FakeProvider()
         events = []
         result = ReactAgent(create_pilot_workflow(), provider).run(
-            Session(), "失业保险金能网上办吗？", enabled(), lambda name, value: events.append((name, copy.deepcopy(value))),
+            Session(), "失业保险金能网上办吗？", configured(), lambda name, value: events.append((name, copy.deepcopy(value))),
         )
         self.assertEqual(result["generation"]["mode"], "react")
         self.assertEqual(result["generation"]["usage"]["total_tokens"], 50)
@@ -79,11 +83,13 @@ class ReactTests(unittest.TestCase):
         self.assertIn("网上办理", result["reply"])
         self.assertIn("[E1]", result["reply"])
 
-    def test_key_disabled_never_calls_remote_provider(self):
-        provider = FakeProvider()
-        result = ReactAgent(create_pilot_workflow(), provider).run(Session(), "失业保险金能网上办吗？", DEFAULT_CONFIG)
-        self.assertEqual(provider.calls, 0)
-        self.assertEqual(result["generation"]["mode"], "local")
+    def test_missing_credentials_fall_back_without_a_network_request(self):
+        with patch("govanswer.app.provider.build_opener") as opener:
+            result = ReactAgent(create_pilot_workflow(), SiliconFlow()).run(
+                Session(), "失业保险金能网上办吗？", DEFAULT_CONFIG,
+            )
+        opener.assert_not_called()
+        self.assertEqual(result["generation"]["mode"], "fallback")
         self.assertEqual(result["trace"], [])
 
     def test_model_text_cannot_replace_supported_answer_or_question(self):
@@ -95,13 +101,13 @@ class ReactTests(unittest.TestCase):
                 return message, usage
 
         agent = ReactAgent(create_pilot_workflow(), IncorrectProvider())
-        result = agent.run(Session(), "失业保险金能网上办吗？", enabled())
+        result = agent.run(Session(), "失业保险金能网上办吗？", configured())
         self.assertEqual(result["generation"]["mode"], "react")
         self.assertIn("包括网上办理、窗口办理和快递申请", result["reply"])
         self.assertIn("[E1]", result["reply"])
         self.assertNotIn("只接受窗口办理", result["reply"])
 
-        result = agent.run(Session(), "最近没工作了，能领失业保险金吗？", enabled())
+        result = agent.run(Session(), "最近没工作了，能领失业保险金吗？", configured())
         self.assertEqual(result["action"], "clarify")
         self.assertEqual(result["generation"]["mode"], "react")
         self.assertIn("您之前的工作是怎么结束的？", result["reply"])
@@ -116,8 +122,8 @@ class ReactTests(unittest.TestCase):
 
         workflow.retrieve_evidence = retrieve
         agent = ReactAgent(workflow, FakeProvider())
-        for config in (DEFAULT_CONFIG, enabled()):
-            with self.subTest(react=config["enabled"]):
+        for config in (DEFAULT_CONFIG, configured()):
+            with self.subTest(react=bool(config["api_key"])):
                 prepared = agent.run(
                     Session(), "孩子是在三水有助产资质的医院出生。我是孩子爸爸，想第一次办出生证明，需要验亲子关系吗？",
                     config,
@@ -133,6 +139,50 @@ class ReactTests(unittest.TestCase):
                 self.assertEqual(result["decision"]["missing_references"][0], {"start": 53, "end": 57})
                 self.assertTrue(all(hit["version"] == "13" for hit in result["sources"]))
 
+    def test_foshan_lookup_uses_confirmed_district_and_reference_records(self):
+        with TemporaryDirectory() as directory:
+            base = {"kind": "faq", "topic_ids": ["FS-007"], "region_code": "440605",
+                    "region": "佛山市南海区", "url": "https://example.org/fs007",
+                    "title": "出生医学证明遗失补发材料", "usage": "reference"}
+            rows = [
+                {**base, "id": "current", "text": "出生医学证明补发需提交书面申请。"},
+                {**base, "id": "different_district", "region_code": "440607", "region": "佛山市三水区",
+                 "text": "本段仅用于三水区补发。"},
+                {**base, "id": "expired", "usage": "hold", "text": "已暂停使用的补发资料。"},
+                {**base, "id": "dated", "usage": "event_specific", "text": "仅适用特定日期的补发资料。"},
+                {**base, "id": "first_issue", "topic_ids": ["FS-002"], "text": "出生医学证明首次签发资料。"},
+                {**base, "id": "benefit_faq", "topic_ids": ["FS-001"], "region_code": "440607",
+                 "region": "佛山市三水区", "title": "领取失业保险金期间的医保",
+                 "text": "失业保险金领取期间医保缴费的官方参考资料。"},
+            ]
+            Path(directory, "faqs.jsonl").write_text(
+                "\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8",
+            )
+            corpus = FoshanCorpus(directory)
+            agent = ReactAgent(create_pilot_workflow(), FakeProvider(), corpus)
+            self.assertEqual(corpus.record_count, 4)
+            for config in (DEFAULT_CONFIG, configured()):
+                with self.subTest(react=bool(config["api_key"])):
+                    question = agent.run(Session(), "出生证明丢了怎么补发？", config)
+                    self.assertEqual(question["decision"]["reason"], "region_unclear")
+                    self.assertFalse(question["sources"])
+                    result = agent.run(decode_state(question["runtime_state"]), "南海区。", config)
+                    self.assertEqual(result["decision"]["reason"], "guide_reference")
+                    self.assertIn("书面申请", result["reply"])
+                    self.assertEqual([r["source_id"] for r in result["sources"]], ["current"])
+                    self.assertEqual(result["sources"][0]["matter"], "FS-007")
+                    if config["api_key"]:
+                        self.assertEqual(result["generation"]["mode"], "react")
+                        self.assertEqual([item["tool"] for item in result["trace"]],
+                                         ["understand_question", "search_foshan"])
+
+            faq = agent.run(Session(), "三水领取失业保险金期间还需要交医保吗？", configured())
+            self.assertEqual(faq["decision"]["reason"], "guide_reference")
+            self.assertEqual(faq["sources"][0]["source_id"], "benefit_faq")
+            pilot = agent.run(Session(), "我在三水，公司裁员了，能领失业保险金吗？", configured())
+            self.assertEqual(pilot["case"]["pending"], "insurance_months")
+            self.assertEqual(pilot["trace"][1]["tool"], "evaluate_case")
+
     def test_model_stopping_before_evidence_uses_local_fallback(self):
         class StopsEarly(FakeProvider):
             def step(self, config, messages, tools):
@@ -141,7 +191,7 @@ class ReactTests(unittest.TestCase):
                 return super().step(config, messages, tools)
 
         result = ReactAgent(create_pilot_workflow(), StopsEarly()).run(
-            Session(), "失业保险金能网上办吗？", enabled(),
+            Session(), "失业保险金能网上办吗？", configured(),
         )
         self.assertEqual(result["generation"]["mode"], "fallback")
         self.assertEqual(result["action"], "answer")
@@ -154,7 +204,7 @@ class ReactTests(unittest.TestCase):
                 return {"content": None, "tool_calls": [{"id": "loop", "type": "function",
                         "function": {"name": "unregistered", "arguments": "{}"}}]}, {}
         result = ReactAgent(create_pilot_workflow(), LoopProvider()).run(
-            Session(), "失业保险金能网上办吗？", {**enabled(), "max_steps": 2},
+            Session(), "失业保险金能网上办吗？", {**configured(), "max_steps": 2},
         )
         self.assertEqual(result["generation"]["mode"], "fallback")
         self.assertEqual(len(result["trace"]), 2)
@@ -166,12 +216,13 @@ class ReactTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "records.sqlite3"
             store = Store(path)
-            store.set_setting("model_api", enabled())
+            store.set_setting("model_api", {**configured(), "enabled": False})
             app = Application(store, create_pilot_workflow(), provider)
             conversation_id = str(uuid.uuid4())
             first = "公司裁员了，已办失业登记，也在找工作，累计交了十八个月，能领失业保险金吗？"
             result = app.chat("owner-a", conversation_id, [first])
             self.assertEqual(result["action"], "answer")
+            self.assertEqual(result["generation"]["mode"], "react")
             count = provider.calls
             self.assertTrue(app.chat("owner-a", conversation_id, [first])["cached"])
             self.assertEqual(provider.calls, count)
@@ -179,6 +230,7 @@ class ReactTests(unittest.TestCase):
             store = Store(path)
             app = Application(store, create_pilot_workflow(), provider)
             correction = app.chat("owner-a", conversation_id, [first, "更正一下，只交了十个月。"])
+            self.assertEqual(correction["generation"]["mode"], "react")
             self.assertEqual(correction["case"]["facts"]["insurance_months"], 10)
             self.assertEqual(correction["case"]["pending"], "has_remaining_benefit_period")
             with self.assertRaises(RequestError):
@@ -188,10 +240,9 @@ class ReactTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             store.close()
 
-    def test_config_rejects_key_redirects_and_enabled_without_credentials(self):
-        for data in ({"base_url": "https://example.org/v1", "api_key": "fixture-key"}, {"enabled": True}):
-            with self.assertRaises(ValueError):
-                validate_config(data, DEFAULT_CONFIG)
+    def test_config_rejects_key_redirects(self):
+        with self.assertRaises(ValueError):
+            validate_config({"base_url": "https://example.org/v1", "api_key": "fixture-key"}, DEFAULT_CONFIG)
 
 
 class ProviderProtocolTests(unittest.TestCase):
@@ -204,7 +255,7 @@ class ProviderProtocolTests(unittest.TestCase):
         }
         with patch("govanswer.app.provider.build_opener") as opener:
             opener.return_value.open.return_value.__enter__.return_value = BytesIO(json.dumps(response).encode())
-            message, usage = SiliconFlow().step(enabled(), [{"role": "user", "content": "测试"}], [])
+            message, usage = SiliconFlow().step(configured(), [{"role": "user", "content": "测试"}], [])
             request = opener.return_value.open.call_args[0][0]
             self.assertEqual(request.full_url, "https://api.siliconflow.cn/v1/chat/completions")
             self.assertEqual(request.get_header("Authorization"), "Bearer test-fixture-key")
@@ -218,7 +269,14 @@ class ProviderProtocolTests(unittest.TestCase):
 
 class AdminHTTPTests(unittest.TestCase):
     def setUp(self):
-        self.server = create_server(GovAgent(Index(load_documents())), port=0, provider=FakeProvider())
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.start_server(directory.name)
+
+    def start_server(self, data_dir, corpus=None):
+        self.data_dir = data_dir
+        self.server = create_server(GovAgent(Index(load_documents())), port=0, provider=FakeProvider(),
+                                    data_dir=data_dir, corpus=corpus)
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.cookies = {}
@@ -253,7 +311,7 @@ class AdminHTTPTests(unittest.TestCase):
     def test_login_settings_key_redaction_and_admin_only_records(self):
         self.assertEqual(self.request("GET", "/api/admin/settings")[0], 401)
         self.setup_admin()
-        config = {**enabled()}
+        config = {**configured()}
         self.assertEqual(self.request("POST", "/api/admin/settings", config)[0], 200)
         status, body = self.request("GET", "/api/admin/settings")
         self.assertEqual(status, 200)
@@ -278,9 +336,26 @@ class AdminHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/admin/login", {"password": "wrong-password"})[0], 400)
         self.assertEqual(self.request("POST", "/api/admin/login", {"password": "test-password-123"})[0], 200)
 
+    def test_saved_key_is_reused_after_server_restart(self):
+        self.setup_admin()
+        self.assertEqual(self.request("POST", "/api/admin/settings", configured())[0], 200)
+        self.tearDown()
+        self.start_server(self.data_dir)
+        self.assertEqual(self.request("POST", "/api/admin/login", {"password": "test-password-123"})[0], 200)
+        status, body = self.request("POST", "/api/admin/settings", {"api_key": "", "temperature": 0.1})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["config"]["key_configured"])
+        self.assertNotIn(b"test-fixture-key", body)
+        status, body = self.request("POST", "/api/chat", {"messages": ["失业保险金能网上办吗？"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["generation"]["mode"], "react")
+        status, body = self.request("POST", "/api/admin/settings", {"clear_key": True})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)["config"]["key_configured"])
+
     def test_sse_reports_executed_tools_and_returns_final_result(self):
         self.setup_admin()
-        self.request("POST", "/api/admin/settings", enabled())
+        self.request("POST", "/api/admin/settings", configured())
         status, body = self.request("POST", "/api/chat", {"conversation_id": str(uuid.uuid4()),
                                    "messages": ["失业保险金能网上办吗？"], "stream": True})
         self.assertEqual(status, 200)

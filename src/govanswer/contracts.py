@@ -30,8 +30,11 @@ class Evidence:
     version: str
     url: str
     section: str
-    lines: Reference
+    lines: Optional[Reference]
     text: str
+    title: str = ""
+    region: str = ""
+    source_id: str = ""
 
 
 @dataclass(frozen=True)

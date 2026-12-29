@@ -29,7 +29,7 @@ python -m pip install -e .
 govanswer serve --port 8000
 ```
 
-Open the [local chat](http://127.0.0.1:8000). The pilot runs offline by default. Use `govanswer chat --explain` to try it from the terminal. See the [usage guide (Chinese)](docs/usage.md) for model setup, HTTP endpoints, custom corpora, and graph commands.
+Open the [local chat](http://127.0.0.1:8000). Web chat uses ReAct by default. Save the API key and model in the [admin console](http://127.0.0.1:8000/admin). Use `govanswer chat --explain` to try the two rule-based pilots offline. See the [usage guide (Chinese)](docs/usage.md) for model setup, HTTP endpoints, custom corpora, and graph commands.
 
 Try sending these messages in the same conversation:
 
@@ -50,7 +50,7 @@ After the correction, the assistant reevaluates eligibility, asks whether any be
 
 The CLI is in `src/govanswer/cli.py`, and shared data types are in `src/govanswer/contracts.py`. See the [team datasets and human review sheets](data/foshan/README.md), [collection code](src/govanswer/collection), and [retrieval benchmark](experiments/week1_retrieval/README.md).
 
-The workflow fetches the exact guide version and line ranges selected by the graph. Keyword-based retrieval is available for evaluation. The web chat and CLI share the same rules and evidence lookup, including when ReAct schedules the tools.
+The Sanshui workflow fetches exact guide versions and line ranges selected by the graph. Web chat can also retrieve Foshan references scoped to the service and district, such as birth certificate reissuance in Nanhai.
 
 ## Development and evaluation
 
@@ -67,7 +67,7 @@ PYTHONPATH=src python3 scripts/foshan_eval.py --replay
 
 ## Scope
 
-The graph includes twelve guides. The multi-turn workflow covers the two pilot services above. Check the current official guide for an actual application. Automated tests exercise model tool calls with a local protocol fixture. Online model calls require provider configuration and testing.
+The graph includes twelve guides, and two Sanshui services support multi-turn rule evaluation. The first Foshan collection has 958 records, with 741 tagged for reference lookup when the full local export is loaded. Other records are date-specific or on hold. Use the official links attached to answers to check current requirements. See [local corpus setup](docs/usage.md#接入佛山采集资料).
 
 ## License
 

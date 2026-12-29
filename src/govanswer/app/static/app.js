@@ -17,7 +17,8 @@ const values = { self: '本人', mother: '母亲', father: '父亲', delegate: '
   facility: '助产机构内', outside: '助产机构外', none: '无缺项', flexible: '灵活就业', employee: '单位职工' };
 const reasons = { ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
   missing_evidence: '部分依据待核实', knowledge_gap: '部分要求待核实',
-  user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入' };
+  user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入',
+  region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
 const titles = { 'FS-001': '失业保险金申领', 'FS-002': '出生医学证明首次签发' };
 const state = { chats: [], activeId: null, pending: null, loading: true };
 let toastTimer;
@@ -129,9 +130,11 @@ function sourceDialog(source) {
   const header = node('div', 'dialog-header');
   const close = node('button', 'icon-button');
   close.setAttribute('aria-label', '关闭来源'); close.append(icon('close'));
-  header.append(node('h2', '', '指南原文'), close);
+  header.append(node('h2', '', source.source_id ? '资料来源' : '指南原文'), close);
   const location = source.lines ? `第 ${source.lines.start}–${source.lines.end} 行` : '';
-  dialog.append(header, node('p', 'source-meta', `${titles[source.matter] || source.matter} · 版本 ${source.version} · ${source.section} · ${location}`),
+  const description = [source.title || titles[source.matter] || source.matter, source.region,
+    source.version && `版本 ${source.version}`, source.section, location].filter(Boolean).join(' · ');
+  dialog.append(header, node('p', 'source-meta', description),
     node('div', 'source-text', source.text));
   try {
     const url = new URL(source.url);

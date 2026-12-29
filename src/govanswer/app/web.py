@@ -51,11 +51,11 @@ def answer_chat(workflow, messages):
     }
 
 
-def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=None, provider=None):
+def create_server(agent, host="127.0.0.1", port=8000, workflow=None, data_dir=None, provider=None, *, corpus=None):
     """Create a server with injectable tools, provider and storage location."""
     workflow = workflow if workflow is not None else create_pilot_workflow()
     store = Store(Path(data_dir) / "govanswer.sqlite3" if data_dir is not None else ":memory:")
-    app = Application(store, workflow, provider)
+    app = Application(store, workflow, provider, corpus=corpus)
     auth = AdminAuth(store)
 
     class Handler(BaseHTTPRequestHandler):

@@ -5,7 +5,7 @@ import time
 import uuid
 
 from .provider import DEFAULT_CONFIG, SiliconFlow, public_config, validate_config
-from .react_agent import ReactAgent, decode_state, turn_data
+from .react_agent import ReactAgent, decode_state
 from .workflow import Session
 
 
@@ -46,15 +46,16 @@ def validate_id(value):
 
 
 class Application:
-    def __init__(self, store, workflow, provider=None):
+    def __init__(self, store, workflow, provider=None, *, corpus=None):
         self.store, self.workflow = store, workflow
         self.provider = provider if provider is not None else SiliconFlow()
-        self.runtime = ReactAgent(workflow, self.provider)
+        self.runtime = ReactAgent(workflow, self.provider, corpus)
         self.locks = {}
         self.lock = Lock()
 
     def config(self):
-        return {**DEFAULT_CONFIG, **self.store.setting("model_api", {})}
+        saved = self.store.setting("model_api", {})
+        return {key: saved.get(key, default) for key, default in DEFAULT_CONFIG.items()}
 
     def save_config(self, data):
         config = validate_config(data, self.config())
@@ -108,8 +109,7 @@ class Application:
                 if number == len(messages) - 1:
                     result = self.runtime.run(state, text, self.config(), emit)
                 else:
-                    turn = self.workflow.handle_turn(state, text)
-                    result = turn_data(turn)
+                    result = self.runtime.local_turn(state, text)
                     result["generation"] = {"mode": "local", "reason": "history_replay", "usage": {}}
                     result["trace"] = []
                 self.store.append_turn(conversation_id, number + 1, text, result,
