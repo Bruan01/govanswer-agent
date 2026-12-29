@@ -18,7 +18,7 @@ const values = { self: '本人', mother: '母亲', father: '父亲', delegate: '
 const reasons = { ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
   missing_evidence: '部分依据待核实', knowledge_gap: '部分要求待核实',
   user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入',
-  social: '问候与致谢', capabilities: '服务范围', region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
+  social: '问候与致谢', identity: '助手身份', capabilities: '服务范围', region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
 const titles = { 'FS-001': '失业保险金申领', 'FS-002': '出生医学证明首次签发' };
 const state = { chats: [], activeId: null, pending: null, loading: true };
 let toastTimer;

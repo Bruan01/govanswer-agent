@@ -26,6 +26,22 @@ def region_codes(text: str) -> tuple[str, ...]:
     return districts or ((CITY,) if any(word in text for word in ("市本级", "市级", "市直")) else ())
 
 
+def district_name(code: str) -> str:
+    if code == CITY:
+        return "佛山市本级"
+    district = DISTRICTS.get(code)
+    return f"{district}区" if district else ""
+
+
+def stated_region(text: str) -> str:
+    text = text.strip().rstrip("。！!").strip()
+    place = r"(?:佛山市?)?(?:禅城|南海|顺德|三水|高明)(?:区)?|佛山市本级|市本级|市直"
+    if not re.fullmatch(rf"(?:(?:我(?:现在)?在|我住在|在|查|想查|改查|换成)\s*)?(?:{place})", text):
+        return ""
+    codes = region_codes(text)
+    return codes[0] if len(codes) == 1 else ""
+
+
 def _rows(directory):
     for name in EXPORT_FILES:
         path = directory / name
@@ -82,6 +98,9 @@ class FoshanCorpus:
                     groups[topic, region].append(doc)
         self.indexes = {key: Index(documents) for key, documents in groups.items()}
         self.topics = frozenset(topic for topic, _ in self.indexes)
+
+    def topics_for_region(self, region: str) -> frozenset[str]:
+        return frozenset(topic for topic, district in self.indexes if district == region) if region else self.topics
 
     def covers(self, matter: str) -> bool:
         return matter in self.topics

@@ -138,6 +138,46 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(short.case.matter, "FS-001")
         self.assertEqual(short.decision.reason, "missing_facts")
 
+    def test_district_given_before_a_matter_survives_scope_and_identity_questions(self):
+        with TemporaryDirectory() as directory:
+            source = {"kind": "faq", "region_code": "440605", "region": "佛山市南海区",
+                      "url": "https://example.org/guide", "usage": "reference"}
+            rows = [
+                {**source, "id": "replacement", "topic_ids": ["FS-007"],
+                 "title": "南海出生医学证明补发", "text": "南海区出生医学证明补发材料。"},
+                {**source, "id": "another-district", "topic_ids": ["FS-009"],
+                 "region_code": "440606", "region": "佛山市顺德区",
+                 "title": "顺德生育津贴", "text": "顺德区生育津贴资料。"},
+            ]
+            Path(directory, "faqs.jsonl").write_text(
+                "\n".join(json.dumps(row, ensure_ascii=False) for row in rows),
+                encoding="utf-8",
+            )
+            agent = ReactAgent(create_pilot_workflow(), FakeProvider(), FoshanCorpus(directory))
+            for config in (configured(), DEFAULT_CONFIG):
+                with self.subTest(react=bool(config["api_key"])):
+                    state = Session()
+                    for message, reason in (
+                        ("我能做什么？", "capabilities"),
+                        ("我在南海区", "capabilities"),
+                        ("只有这两种吗？", "capabilities"),
+                        ("你是谁？", "identity"),
+                        ("出生证明丢了怎么补发？", "guide_reference"),
+                    ):
+                        result = agent.run(state, message, config)
+                        state = decode_state(result["runtime_state"])
+                        self.assertEqual(result["decision"]["reason"], reason)
+                        if message != "我能做什么？":
+                            self.assertEqual(state.preferred_region, "440605")
+                        if message in ("我在南海区", "只有这两种吗？"):
+                            self.assertIn("南海区", result["reply"])
+                            self.assertIn("出生医学证明》补发", result["reply"])
+                            self.assertNotIn("三水区", result["reply"])
+                            self.assertNotIn("顺德生育津贴", result["reply"])
+                    self.assertEqual([hit["region"] for hit in result["sources"]], ["佛山市南海区"])
+                    new_chat = agent.run(Session(), "出生证明丢了怎么补发？", config)
+                    self.assertEqual(new_chat["decision"]["reason"], "region_unclear")
+
     def test_missing_credentials_fall_back_without_a_network_request(self):
         with patch("govanswer.app.provider.build_opener") as opener:
             result = ReactAgent(create_pilot_workflow(), SiliconFlow()).run(

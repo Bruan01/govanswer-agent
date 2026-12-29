@@ -1346,7 +1346,9 @@ def _dialogue_act(text: str, has_context: bool) -> str:
     if re.fullmatch(r"谢谢(?:你|您|啦)?|多谢|感谢(?:你|您)|辛苦了", text):
         return "thanks"
 
-    question = re.sub(r"^(?:你好|您好|请问)[，,！!\s]*", "", text)
+    question = re.sub(r"^(?:(?:你好|您好|请问)[，,！!\s]*)+", "", text)
+    if re.fullmatch(r"(?:你|您)(?:是(?:谁|什么|什么助手|做什么的)|叫(?:什么|什么名字))(?:呀|啊)?", question):
+        return "identity"
     if re.fullmatch(
         r"(?:你|您|这个助手|这个系统)?(?:可以|能|支持)(?:帮我)?(?:做|办|办理|查|查询)?(?:哪些|什么)(?:政务)?(?:事项|业务|服务|问题)?"
         r"|(?:你|您|这个助手|这个系统)(?:有)?(?:哪些|什么)功能"
@@ -1356,13 +1358,15 @@ def _dialogue_act(text: str, has_context: bool) -> str:
         question,
     ):
         return "capabilities"
-    if not has_context and re.fullmatch(
-        r"我(?:可以|能)(?:做|办)(?:什么|哪些(?:事项|业务))"
-        r"|(?:就|只)有(?:这|那)(?:三|几|[0-9]+)种(?:吗|么)?"
-        r"|(?:还有|有没有)别的(?:吗|么)?",
-        question,
-    ):
-        return "capabilities"
+    if not has_context:
+        if re.fullmatch(r"我(?:可以|能)(?:做|办)(?:什么|哪些(?:事项|业务))", question):
+            return "capabilities"
+        if re.fullmatch(
+            r"(?:就|只)有(?:这|那)?(?:[一二两三四五六七八九十几]+|[0-9]+)(?:种|类|项|个)(?:吗|么)?"
+            r"|(?:还有|有没有)别的(?:吗|么)?",
+            question,
+        ):
+            return "coverage_followup"
     return ""
 
 

@@ -5,7 +5,7 @@ import json
 import re
 import time
 
-from ..retrieval.foshan import region_codes
+from ..retrieval.foshan import district_name, region_codes, stated_region
 from ..retrieval.guides import REGION_CODE
 from .provider import ProviderError
 from .workflow import ASK_MATTER, Case, Decision, Session, Turn, social_reply
@@ -34,16 +34,20 @@ def encode_state(state):
     return {"cases": [asdict(case) for case in state.cases.values()],
             "active": list(state.active) if state.active else None,
             "ambiguous_text": state.ambiguous_text, "ambiguous_candidates": list(state.ambiguous_candidates),
-            "lookup_matter": state.lookup_matter, "lookup_text": state.lookup_text, "lookup_region": state.lookup_region}
+            "lookup_matter": state.lookup_matter, "lookup_text": state.lookup_text, "lookup_region": state.lookup_region,
+            "preferred_region": state.preferred_region}
 
 
 def decode_state(value):
     if not value:
         return Session()
     cases = {(case["matter"], case["subject"]): Case(**case) for case in value["cases"]}
-    return Session(cases, tuple(value["active"]) if value["active"] else None,
-                   value.get("ambiguous_text", ""), tuple(value.get("ambiguous_candidates", [])),
-                   value.get("lookup_matter", ""), value.get("lookup_text", ""), value.get("lookup_region", ""))
+    return Session(
+        cases=cases, active=tuple(value["active"]) if value["active"] else None,
+        ambiguous_text=value.get("ambiguous_text", ""), ambiguous_candidates=tuple(value.get("ambiguous_candidates", [])),
+        lookup_matter=value.get("lookup_matter", ""), lookup_text=value.get("lookup_text", ""),
+        lookup_region=value.get("lookup_region", ""), preferred_region=value.get("preferred_region", ""),
+    )
 
 
 def turn_data(turn):
@@ -69,10 +73,13 @@ class ToolContext:
         if name == "understand_question":
             self.case, self.assessment, self.evidence, self.scope, self.hits = None, None, None, "", None
             active = self.state.cases.get(self.state.active) if self.state.active else None
+            selected_region = stated_region(self.text) if not (active and active.pending) else ""
+            if selected_region:
+                self.state = replace(self.state, preferred_region=selected_region)
             parsed = self.workflow.interpret_current(self.text, self.state)
             self.parsed = parsed
             if parsed.dialogue_act:
-                self.scope = "capabilities" if parsed.dialogue_act == "capabilities" else "social"
+                self.scope = "capabilities" if parsed.dialogue_act in {"capabilities", "coverage_followup"} else "social"
                 return {"status": self.scope, "dialogue_act": parsed.dialogue_act}
             candidates = parsed.candidates
             if len(candidates) > 1:
@@ -86,6 +93,9 @@ class ToolContext:
             matter = candidates[0] if candidates else (active.matter if active else self.state.lookup_matter)
             if matter and self.prepare_lookup(matter):
                 return {"status": self.scope, "matter": matter, "region_code": self.state.lookup_region}
+            if not matter and selected_region:
+                self.scope = "capabilities"
+                return {"status": self.scope, "region_code": selected_region}
             if not matter:
                 self.scope = "matter_unclear"
                 return {"status": "clarify_matter", "question": ASK_MATTER}
@@ -114,7 +124,7 @@ class ToolContext:
             self.case = replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal)
             cases = dict(self.state.cases)
             cases[key] = self.case
-            self.state = Session(cases, key)
+            self.state = Session(cases, key, preferred_region=self.state.preferred_region)
             return {"status": "ok", "interpretation": asdict(parsed), "case": asdict(self.case)}
         if name == "search_foshan":
             if self.scope != "lookup":
@@ -151,8 +161,8 @@ class ToolContext:
         continued = self.state.lookup_matter == matter
         corpus_topic = self.corpus is not None and self.corpus.covers(matter)
         region = regions[0] if len(regions) == 1 else ""
-        if not regions and continued:
-            region = self.state.lookup_region
+        if not regions:
+            region = self.state.lookup_region if continued else self.state.preferred_region
         if matter in self.workflow.supported:
             benefit_period = re.search(r"(?:领取|享受)[^，。？]{0,16}期间", self.text)
             timing_or_fee = self.parsed.goal is None and re.search(
@@ -169,7 +179,12 @@ class ToolContext:
 
         prior_query = self.state.lookup_text if continued else pending_question
         query = f"{prior_query[-1000:]} {self.text}".strip()
-        self.state = Session(self.state.cases, lookup_matter=matter, lookup_region=region, lookup_text=query)
+        if region and not region_codes(query):
+            query = f"{district_name(region)} {query}"
+        self.state = Session(
+            self.state.cases, lookup_matter=matter, lookup_region=region, lookup_text=query,
+            preferred_region=self.state.preferred_region,
+        )
         self.scope = "lookup" if region else "clarify_region"
         return True
 
@@ -192,8 +207,11 @@ class ToolContext:
         if self.scope == "social":
             return turn_data(social_reply(self.state, self.parsed.dialogue_act))
         if self.scope == "capabilities":
-            topics = self.corpus.topics if self.corpus else ()
-            return turn_data(self.workflow.describe_capabilities(self.state, topics))
+            region = self.state.preferred_region
+            topics = self.corpus.topics_for_region(region) if self.corpus else ()
+            return turn_data(self.workflow.describe_capabilities(
+                self.state, topics, region=region, summarize=self.parsed.dialogue_act == "coverage_followup",
+            ))
         if self.scope == "matter_unclear":
             question = self.parsed.matter_question or (
                 "请先确认您要咨询的办理事项。" if self.state.ambiguous_text else ASK_MATTER
@@ -222,7 +240,7 @@ class ToolContext:
                 Decision("guide_reference", "按地区和事项检索已收录的指南、材料或问答。"),
             ))
         if self.scope == "unsupported":
-            return turn_data(Turn(Session(self.state.cases), "unsupported", "当前指南和规则尚未覆盖这个事项。",
+            return turn_data(Turn(Session(self.state.cases, preferred_region=self.state.preferred_region), "unsupported", "当前指南和规则尚未覆盖这个事项。",
                              decision=Decision("unsupported", "当前事项超出已接入范围。")))
         if self.assessment is None:
             raise ProviderError("模型尚未查询当前条件。")

@@ -5,6 +5,8 @@ from typing import Callable, Mapping, Optional
 
 from ..contracts import Case, Evidence, Interpretation, Reference
 from ..interpretation.interpreter import MATTER_TITLES
+from ..retrieval.foshan import district_name
+from ..retrieval.guides import REGION_CODE
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class Session:
     lookup_matter: str = ""
     lookup_text: str = ""
     lookup_region: str = ""
+    preferred_region: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,10 +75,13 @@ class Turn:
         return self.state.cases.get(self.state.active) if self.state.active else None
 
 
-ASK_MATTER = "请告诉我您想办理的事项，例如申领失业保险金、补办社保卡或办理出生医学证明。"
+ASK_MATTER = "您想办理什么事项？说说遇到的情况也可以。"
 
 
 def social_reply(state: Session, act: str) -> Turn:
+    if act == "identity":
+        reply = "我是 GovAnswer，佛山政务咨询助手。我可以帮您查办事指南、材料和办理方式。"
+        return Turn(state, "answer", reply, decision=Decision("identity", "说明助手身份。"))
     if act == "thanks":
         reply = "不客气，有其他办事问题也可以继续问我。"
     elif state.active or state.ambiguous_candidates or state.lookup_matter:
@@ -101,23 +107,33 @@ class Workflow:
         self.retrieve_evidence = retrieve_evidence
         self.interpret_pending = interpret_pending
 
-    def describe_capabilities(self, state: Session, reference_topics=()) -> Turn:
+    def describe_capabilities(self, state: Session, reference_topics=(), *, region="", summarize=False) -> Turn:
         titles = {**MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
-        rule_matters = "、".join(titles.get(matter, matter) for matter in sorted(self.supported))
-        search_matters = "、".join(
-            titles[matter] for matter in sorted(reference_topics)
-            if matter in titles and matter not in self.supported
-        )
+        rule_matters = self.supported if region in ("", REGION_CODE) else {}
+        reference_matters = [matter for matter in sorted(reference_topics) if matter in titles and matter not in rule_matters]
+        district = district_name(region)
+        decision = Decision("capabilities", "说明当前可查询的事项范围。")
+        matters = sorted(set(rule_matters) | set(reference_matters))
+        if summarize and matters:
+            examples = "、".join(titles.get(matter, matter) for matter in matters[:3])
+            area = district or "佛山"
+            reply = f"当前可以查{area}的 {len(matters)} 类事项，例如{examples}。您想了解哪一项？"
+            return Turn(state, "answer", reply, decision=decision)
         lines = []
         if rule_matters:
-            lines.append(f"在三水区，我可以逐步帮您核对{rule_matters}的办理条件和材料。")
-        if search_matters:
-            lines.append(f"佛山办事资料还覆盖{search_matters}。能查到的资料因办理地区而异。")
-        lines.append("告诉我想办的事和所在区，我可以继续帮您查。")
-        return Turn(
-            state, "answer", "\n\n".join(lines),
-            decision=Decision("capabilities", "说明当前可查询的事项范围。"),
-        )
+            names = "、".join(titles.get(matter, matter) for matter in sorted(rule_matters))
+            lines.append(f"在三水区，我可以逐步帮您核对{names}的办理条件和材料。")
+        if reference_matters:
+            names = "；".join(titles[matter] for matter in reference_matters)
+            area = district or "佛山"
+            lines.append(f"我可以查{area}这些办事资料：{names}。")
+        elif district and not rule_matters:
+            lines.append(f"我已记住您想查{district}。目前索引里还没有这个地区的可用资料。")
+        if district and (rule_matters or reference_matters):
+            lines.append(f"这段对话已记下{district}，直接告诉我想办什么就行。")
+        elif not district:
+            lines.append("您可以先说想办什么，也可以先告诉我办理地区。")
+        return Turn(state, "answer", "\n\n".join(lines), decision=decision)
 
     def interpret_current(self, text: str, state: Session) -> Interpretation:
         if state.ambiguous_candidates and self.interpret_pending is not None:
@@ -130,8 +146,8 @@ class Workflow:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
         parsed = self.interpret_current(text, state)
-        if parsed.dialogue_act == "capabilities":
-            return self.describe_capabilities(state)
+        if parsed.dialogue_act in {"capabilities", "coverage_followup"}:
+            return self.describe_capabilities(state, summarize=parsed.dialogue_act == "coverage_followup")
         if parsed.dialogue_act:
             return social_reply(state, parsed.dialogue_act)
         candidates = parsed.candidates
@@ -155,7 +171,7 @@ class Workflow:
             )
         if matter not in self.supported:
             return Turn(
-                Session(cases=state.cases), "unsupported",
+                Session(cases=state.cases, preferred_region=state.preferred_region), "unsupported",
                 "当前的规则和指南未覆盖您所问的事项。请核对该事项的办事指南。",
                 decision=Decision("unsupported", "当前事项超出已接入指南与规则的覆盖范围。"),
             )
@@ -198,7 +214,7 @@ class Workflow:
         pending = question.field if question_supported and not missing_references else None
         cases = dict(state.cases)
         cases[key] = replace(updated, pending=pending)
-        next_state = Session(cases, key)
+        next_state = Session(cases, key, preferred_region=state.preferred_region)
         reply = [
             statement.text for statement in assessment.statements
             if statement.references and all(ref in sourced for ref in statement.references)
