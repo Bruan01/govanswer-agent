@@ -196,6 +196,7 @@ def to_interpretation(
         subject=subject,
         cannot_confirm=cannot_confirm,
         matter_question=matter_question,
+        dialogue_act=v1_result.get("dialogue_act", ""),
     )
 
 
@@ -1338,6 +1339,15 @@ def rewrite_query(
     return " ".join(segments)
 
 
+def _social_act(text: str) -> str:
+    text = text.strip().rstrip("。！!？?～~").strip()
+    if re.fullmatch(r"你好[呀啊嘛]?|您好[呀啊]?|哈[喽啰]|嗨|hi|hello|早上好|下午好|晚上好|在吗", text, re.IGNORECASE):
+        return "greeting"
+    if re.fullmatch(r"谢谢(?:你|您|啦)?|多谢|感谢(?:你|您)|辛苦了", text):
+        return "thanks"
+    return ""
+
+
 def interpret_turn_v1(request: Mapping[str, Any]) -> dict[str, Any]:
     """方案 A（纯标准库规则+词典+上下文改写）的 v1 标准入口。"""
     error = validate_request(request)
@@ -1345,7 +1355,8 @@ def interpret_turn_v1(request: Mapping[str, Any]) -> dict[str, Any]:
         return error
 
     text = request["text"]
-    context = request.get("context")
+    dialogue_act = _social_act(text)
+    context = None if dialogue_act else request.get("context")
     candidates, matter_question, matter_ambiguities = detect_matters(text, context)
     primary_matter = candidates[0] if candidates else None
     subject_id = detect_subject(text)
@@ -1387,6 +1398,8 @@ def interpret_turn_v1(request: Mapping[str, Any]) -> dict[str, Any]:
     }
     if matter_question:
         result["matter_question"] = matter_question
+    if dialogue_act:
+        result["dialogue_act"] = dialogue_act
     return result
 
 

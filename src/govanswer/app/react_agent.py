@@ -8,7 +8,7 @@ import time
 from ..retrieval.foshan import region_codes
 from ..retrieval.guides import REGION_CODE
 from .provider import ProviderError
-from .workflow import Case, Decision, Session, Turn
+from .workflow import ASK_MATTER, Case, Decision, Session, Turn, social_reply
 
 
 TOOL_LABELS = {
@@ -69,6 +69,9 @@ class ToolContext:
             active = self.state.cases.get(self.state.active) if self.state.active else None
             parsed = self.workflow.interpret_current(self.text, self.state)
             self.parsed = parsed
+            if parsed.dialogue_act:
+                self.scope = "social"
+                return {"status": "social", "dialogue_act": parsed.dialogue_act}
             candidates = parsed.candidates
             if len(candidates) > 1:
                 self.scope = "matter_unclear"
@@ -81,9 +84,9 @@ class ToolContext:
             matter = candidates[0] if candidates else (active.matter if active else self.state.lookup_matter)
             if matter and self.prepare_lookup(matter):
                 return {"status": self.scope, "matter": matter, "region_code": self.state.lookup_region}
-            if matter is None:
+            if not matter:
                 self.scope = "matter_unclear"
-                return {"status": "clarify_matter", "question": "请问您要咨询失业保险金，还是出生医学证明？"}
+                return {"status": "clarify_matter", "question": ASK_MATTER}
             if matter not in self.workflow.supported:
                 self.scope = "unsupported"
                 return {"status": "unsupported", "matter": matter}
@@ -171,8 +174,12 @@ class ToolContext:
     def result(self):
         if self.parsed is None:
             raise ProviderError("模型未调用问题理解工具。")
+        if self.scope == "social":
+            return turn_data(social_reply(self.state, self.parsed.dialogue_act))
         if self.scope == "matter_unclear":
-            question = self.parsed.matter_question or "请先确认您要咨询的办理事项。"
+            question = self.parsed.matter_question or (
+                "请先确认您要咨询的办理事项。" if self.state.ambiguous_text else ASK_MATTER
+            )
             return turn_data(Turn(self.state, "clarify_matter", question,
                              decision=Decision("matter_unclear", "当前存在事项歧义，需要先确认。")))
         if self.scope == "clarify_region":
@@ -266,7 +273,7 @@ class ReactAgent:
         if context.scope == "lookup":
             context.call("search_foshan")
             return context.result()
-        if context.scope == "clarify_region":
+        if context.scope in {"social", "matter_unclear", "clarify_region"}:
             return context.result()
         return turn_data(self.workflow.handle_turn(state, text))
 
@@ -280,7 +287,7 @@ class ReactAgent:
         context = ToolContext(self.workflow, state, text, self.corpus)
         messages = [{"role": "system", "content": (
             "你是佛山市政务咨询 Agent。通过工具交替查询和观察，再回答或追问。"
-            "每轮先调用 understand_question。返回 ok 时查询 evaluate_case 和 retrieve_evidence；返回 lookup 时调用 search_foshan。返回 clarify_region 时停止工具调用。"
+            "每轮先调用 understand_question。返回 ok 时查询 evaluate_case 和 retrieve_evidence；返回 lookup 时调用 search_foshan。返回 social、clarify_matter、clarify_region 或 unsupported 时停止工具调用。"
             "工具查询本地图谱和佛山指南快照，禁止宣称已查询实时办事系统。"
             "事实只来自用户明确表述；缺失不等于否。只问会改变当前目标答案的缺项。"
             "有多个事项候选先澄清；超出覆盖范围明确说明。条件和材料结论必须来自工具。"

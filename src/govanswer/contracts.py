@@ -16,6 +16,7 @@ class Interpretation:
     subject: Optional[str] = None
     cannot_confirm: bool = False
     matter_question: str = ""
+    dialogue_act: str = ""
 
 
 @dataclass(frozen=True, order=True)

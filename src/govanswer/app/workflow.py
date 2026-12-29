@@ -71,6 +71,19 @@ class Turn:
         return self.state.cases.get(self.state.active) if self.state.active else None
 
 
+ASK_MATTER = "请告诉我您想办理的事项，例如申领失业保险金、补办社保卡或办理出生医学证明。"
+
+
+def social_reply(state: Session, act: str) -> Turn:
+    if act == "thanks":
+        reply = "不客气，有其他办事问题也可以继续问我。"
+    elif state.active or state.ambiguous_candidates or state.lookup_matter:
+        reply = "您好，可以继续补充刚才的情况，也可以告诉我想办理的新事项。"
+    else:
+        reply = "您好！我可以帮您查佛山的办事资料。您想办理什么事项？"
+    return Turn(state, "answer", reply, decision=Decision("social", "回应问候或致谢。"))
+
+
 class Workflow:
     def __init__(
         self,
@@ -98,6 +111,8 @@ class Workflow:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
         parsed = self.interpret_current(text, state)
+        if parsed.dialogue_act:
+            return social_reply(state, parsed.dialogue_act)
         candidates = parsed.candidates
         if len(candidates) > 1:
             return Turn(
@@ -114,7 +129,7 @@ class Workflow:
             )
         if matter is None:
             return Turn(
-                state, "clarify_matter", "请问您要咨询失业保险金，还是孩子的出生医学证明？",
+                state, "clarify_matter", ASK_MATTER,
                 decision=Decision("matter_unclear", "尚未确定事项，先确认用户的办理目标。"),
             )
         if matter not in self.supported:

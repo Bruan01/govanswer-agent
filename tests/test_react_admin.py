@@ -83,6 +83,31 @@ class ReactTests(unittest.TestCase):
         self.assertIn("网上办理", result["reply"])
         self.assertIn("[E1]", result["reply"])
 
+    def test_social_turns_and_missing_matter_do_not_enter_business_tools(self):
+        workflow = create_pilot_workflow()
+        agent = ReactAgent(workflow, FakeProvider())
+        for config in (configured(), DEFAULT_CONFIG):
+            with self.subTest(react=bool(config["api_key"])):
+                greeting = agent.run(Session(), "您好！", config)
+                self.assertEqual(greeting["decision"]["reason"], "social")
+                self.assertIn("您想办理什么事项", greeting["reply"])
+                self.assertIsNone(greeting["case"])
+                self.assertFalse(greeting["sources"])
+                if config["api_key"]:
+                    self.assertEqual([row["tool"] for row in greeting["trace"]], ["understand_question"])
+                no_matter = agent.run(Session(), "我想咨询一下", config)
+                self.assertEqual(no_matter["action"], "clarify_matter")
+                request = agent.run(Session(), "你好，失业保险金能申请吗？", config)
+                self.assertEqual(request["case"]["pending"], "involuntary_job_loss")
+                state = decode_state(request["runtime_state"])
+                thanks = agent.run(state, "谢谢！", config)
+                self.assertIn("不客气", thanks["reply"])
+                self.assertEqual(decode_state(thanks["runtime_state"]), state)
+                unsupported = agent.run(Session(), "你好，护照怎么办？", config)
+                self.assertEqual(unsupported["action"], "unsupported")
+
+        self.assertEqual(workflow.handle_turn(Session(), "你好").decision.reason, "social")
+
     def test_missing_credentials_fall_back_without_a_network_request(self):
         with patch("govanswer.app.provider.build_opener") as opener:
             result = ReactAgent(create_pilot_workflow(), SiliconFlow()).run(
