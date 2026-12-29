@@ -47,8 +47,8 @@ def job_loss_followup(case, parsed, text):
     if parsed.cannot_confirm:
         return "defer"
     if case.clarification not in ("expiry", "defer") and re.fullmatch(
-            r"(?:就是|是)?(?:劳动)?(?:合同)?(?:正常)?(?:到期|期满)(?:了|的)?[。！]?", text.strip()):
+            r"(?:(?:就是|是)?(?:劳动)?(?:合同)?(?:正常)?(?:到期|期满)(?:了|的)?(?:[，,]?没(?:有)?续签)?"
+            r"|第二(?:种|个))[。！]?", text.strip()) and (
+                not text.strip().startswith("第二") or case.clarification == "options"):
         return "expiry"
-    if parsed.facts:
-        return case.clarification
     return "defer" if case.clarification else "options"

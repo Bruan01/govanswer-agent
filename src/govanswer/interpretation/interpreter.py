@@ -563,7 +563,9 @@ def _extract_fs001_facts(
             (
                 "involuntary_job_loss",
                 r"(?<!不是)(?<!没有)(?<!没)自己(?:主动)?辞职|(?<!不是)(?<!没有)(?<!没)主动离职|(?<!不是)(?<!没有)(?<!没)本人提出辞职",
-                r"(?:单位|公司|老板)[^，。；！？,;]{0,8}(?:裁员|不续签|不再续签|辞退|解除(?!劳动关系证明|证明))|(?<!没有)(?<!不是)(?<!没)(?<!未)被(?:公司)?(?:裁员|裁|辞退)",
+                r"(?<!不是)(?<!并非)(?<!没被)(?<!未被)(?<!没有被)(?<!不是被)(?:单位|公司|老板)"
+                r"[^，。；！？,;没未不非]{0,8}(?:裁员|不续签|不再续签|辞退|解除(?!劳动关系证明|证明))"
+                r"|(?<!没有)(?<!不是)(?<!并非)(?<!没)(?<!未)被(?:公司)?(?:裁员|裁|辞退)",
             ),
             (
                 "unemployment_registered",
@@ -1190,9 +1192,12 @@ def extract_facts(
     extract_segment(segment)
 
     # Only resolve a short subject/verb fragment against a pending job-loss question.
-    if pending == "involuntary_job_loss" and not any(u.field == pending for u in updates):
+    if matter == "FS-001" and pending == "involuntary_job_loss" and not any(u.field == pending for u in updates):
         for clause in certain_clauses:
-            if re.fullmatch(r"(?:是)?(?:我(?:自己)?|自己|本人)(?:主动)?(?:提(?:出)?的|辞职|不续签)(?:了|的)?|主动辞职(?:了|的)?", clause):
+            if re.fullmatch(
+                r"(?:是)?(?:合同到期后)?(?:我(?:自己)?|自己|本人)(?:主动)?(?:提(?:出)?的|辞职|辞的|不续签)(?:了|的)?"
+                r"|主动辞职(?:了|的)?", clause
+            ):
                 _add_update(updates, prev_facts, has_correction_cue, pending, "set", False, clause)
             elif re.fullmatch(r"(?:是)?(?:公司|单位|老板)(?:那边)?(?:提(?:出)?的|决定的)", clause):
                 _add_update(updates, prev_facts, has_correction_cue, pending, "set", True, clause)
@@ -1440,6 +1445,20 @@ def interpret_turn_for_workflow(
     text: str, active_case: Optional[Case]
 ) -> Interpretation:
     """适配主流程 Workflow 的入口函数（方案 A）。"""
+    # Interpret option numbers only against the specific prompt shown in this case.
+    if (active_case and active_case.matter == "FS-001" and active_case.pending == "involuntary_job_loss"
+            and active_case.clarification in {"options", "expiry"}):
+        short = text.strip().rstrip("。！")
+        expiry = active_case.clarification == "expiry"
+        if re.fullmatch(r"第(?:一|二|三)(?:种|个)", short):
+            options = ("公司不续签", "我不续签") if expiry else ("主动辞职", "合同到期", "单位提出解除劳动关系")
+            index = "一二三".index(short[1])
+            if index < len(options):
+                text = options[index]
+        elif re.fullmatch(r"(?:是)?(?:公司|单位|老板)(?:那边)?", short):
+            text = "公司提出的"
+        elif expiry and re.fullmatch(r"(?:是)?(?:我|我自己|自己|本人)", short):
+            text = "我不续签"
     request = build_v1_request(text, active_case)
     v1_result = interpret_turn_v1(request)
     return to_interpretation(v1_result, default_query=text)
