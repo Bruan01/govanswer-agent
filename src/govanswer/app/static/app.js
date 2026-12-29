@@ -15,7 +15,7 @@ const fieldNames = {
 };
 const values = { self: '本人', mother: '母亲', father: '父亲', delegate: '他人代办',
   facility: '助产机构内', outside: '助产机构外', none: '无缺项', flexible: '灵活就业', employee: '单位职工' };
-const reasons = { ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
+const reasons = { evidence_conflict: '原文存在冲突', evidence_insufficient: '依据不足', ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
   missing_evidence: '部分依据待核实', knowledge_gap: '部分要求待核实',
   user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入',
   conversation: '对话回应', social: '问候与致谢', identity: '助手身份', capabilities: '服务范围', region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
@@ -136,10 +136,11 @@ function sourceDialog(source) {
     source.version && `版本 ${source.version}`, source.section, location].filter(Boolean).join(' · ');
   dialog.append(header, node('p', 'source-meta', description),
     node('div', 'source-text', source.text));
-  if (source.chunk_id && source.kg_nodes?.length) {
+  if (source.kg_nodes?.length) {
     const links = node('details', 'source-meta');
-    links.append(node('summary', '', '查看图谱与检索片段关联'),
-      node('p', '', '来源编号 ' + source.source_id), node('p', '', '检索片段 ' + source.chunk_id),
+    links.append(node('summary', '', source.chunk_id ? '查看图谱与检索片段关联' : '查看图谱节点与字段'),
+      node('p', '', '来源编号 ' + source.source_id),
+      ...(source.chunk_id ? [node('p', '', '检索片段 ' + source.chunk_id)] : []),
       node('p', '', '关联节点 ' + source.kg_nodes.join('、')));
     dialog.append(links);
   }
@@ -156,27 +157,88 @@ function sourceDialog(source) {
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   document.body.append(dialog); dialog.showModal();
 }
+function evidencePanel(data) {
+  const box = node('section', 'answer-evidence');
+  const evaluation = data.comparison;
+  const selected = data.sources || [];
+  const labels = { kg:'知识图谱', rag:'检索资料', both:'两路合用', conflict:'原文冲突', insufficient:'依据不足', none:'待核实' };
+  const modes = { model:'模型选答', single:'单路依据', fallback:'本地核验', verified:'保留待核实项' };
+  const header = node('div', 'evidence-heading');
+  header.append(icon('book'), node('strong', '', selected.length ? '答复依据' : '依据对照'));
+  if (evaluation) {
+    header.append(node('span', 'evidence-badge', modes[evaluation.by] + ' · ' + labels[evaluation.choice]));
+  }
+  box.append(header);
+  if (evaluation) {
+    const counts = evaluation.counts;
+    box.append(node('p', 'evidence-reason', 'KG ' + counts.kg + ' 条 · RAG ' + counts.rag + ' 条　' + evaluation.reason));
+  }
+  function quote(source, key, number) {
+    const card = node('div', 'evidence-quote');
+    const chip = node('button', number ? 'source-chip' : 'candidate-chip');
+    const lane = key ? (key.startsWith('K') ? 'KG' : 'RAG') : '';
+    const ref = number ? 'E' + number : key;
+    const heading = [ref, lane, source.section, source.title || titles[source.matter]].filter(Boolean).join(' · ');
+    chip.append(document.createTextNode(heading), icon('link'));
+    chip.title = '查看完整原文及官方来源';
+    chip.onclick = () => sourceDialog(source);
+    const meta = [source.region, source.version && '版本 ' + source.version,
+      source.lines && ('第 ' + source.lines.start + '–' + source.lines.end + ' 行')].filter(Boolean);
+    card.append(chip, node('small', '', meta.join(' · ')));
+    const block = node('blockquote', '', source.text);
+    card.append(block);
+    if (typeof source.text === "string" && (source.text.length > 180 || source.text.split('\n').length > 5)) {
+      block.classList.add('short');
+      const toggle = node('button', 'expand-quote', '展开原文');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.onclick = () => {
+        const short = block.classList.toggle('short');
+        toggle.textContent = short ? '展开原文' : '收起原文';
+        toggle.setAttribute('aria-expanded', String(!short));
+      };
+      card.append(toggle);
+    }
+    return card;
+  }
+  selected.forEach((source, i) => box.append(quote(source, evaluation?.selected[i], i+1)));
+  const others = Object.entries(evaluation?.alternatives || {});
+  if (others.length) {
+    const detail = node('details', 'evidence-other');
+    detail.open = evaluation.choice === 'conflict';
+    detail.append(node('summary', '', '查看未采用的候选原文 · ' + others.length + ' 条'));
+    others.forEach(([key, source]) => detail.append(quote(source, key)));
+    box.append(detail);
+  }
+  return box;
+}
+function answerText(message) {
+  const text = node('div', 'message-text');
+  for (const part of message.text.split(/(\[E\d+\])/)) {
+    const match = /^\[E(\d+)\]$/.exec(part);
+    const source = match && message.data?.sources?.[Number(match[1])-1];
+    if (!source) text.append(document.createTextNode(part));
+    else {
+      const button = node('button', 'inline-cite', part);
+      button.title = '核对原文 · ' + source.section;
+      button.onclick = () => sourceDialog(source);
+      text.append(button);
+    }
+  }
+  return text;
+}
 function renderAssistant(message) {
   const wrap = node('article', 'message assistant-message');
   const header = node('div', 'assistant-header');
   const mark = node('span', 'brand-mark'); mark.append(icon('spark'));
   header.append(mark, node('span', '', 'GovAnswer'));
-  wrap.append(header, node('div', 'message-text', message.text));
+  wrap.append(header, answerText(message));
   const data = message.data;
   if (data?.generation) {
     const names = { react: 'ReAct · ' + data.generation.model, local: '本地流程', fallback: '本地答复 · API 未完成', imported: '历史记录' };
     const label = names[data.generation.mode] || '';
     header.append(node('span', 'generation-label', data.generation.rendering === 'verified' ? label + ' · 核验原文或规则' : label));
   }
-  if (data?.sources?.length) {
-    const sources = node('div', 'source-list');
-    data.sources.forEach((source, index) => {
-      const chip = node('button', 'source-chip');
-      chip.append(icon('book'), document.createTextNode(`${index + 1} · ${source.section || '办事指南'}`));
-      chip.title = '查看指南原文'; chip.onclick = () => sourceDialog(source); sources.append(chip);
-    });
-    wrap.append(sources);
-  }
+  if (data?.sources?.length || data?.comparison) wrap.append(evidencePanel(data));
   if (data?.decision && !['conversation', 'identity', 'social'].includes(data.decision.reason)) {
     const detail = node('details', 'decision');
     const summary = node('summary');
@@ -257,7 +319,15 @@ function renderMessages() {
     retry.disabled = Boolean(state.pending); retry.onclick = () => requestAnswer(chat);
     box.append(retry); list.append(box);
   }
-  requestAnimationFrame(() => { $('#scroll-area').scrollTop = $('#scroll-area').scrollHeight; });
+  requestAnimationFrame(() => {
+    const scroll = $('#scroll-area');
+    const last = list.lastElementChild;
+    scroll.scrollTop = scroll.scrollHeight;
+    if (last?.classList.contains('assistant-message') && last.querySelector('.answer-evidence')) {
+      const offset = last.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+      if (offset < 12) scroll.scrollTop += offset - 12;
+    }
+  });
 }
 function resizeInput() {
   const input = $('#message-input');

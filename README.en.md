@@ -53,6 +53,8 @@ Online mode sends recent exchanges, case context, and relevant passages to the c
 
 Open the [interactive architecture diagram](docs/architecture.html) locally to trace example conversations. Case checks use versioned guide lines. Reference searches combine BM25 and local BGE rankings within a service and district.
 
+For Sanshui, the web app compares graph evidence with retrieved passages. It shows selected sources, verbatim excerpts, shared origins and unused candidates. See [evidence selection](docs/usage.md#kg-与-rag-双路选答).
+
 ## Data coverage
 
 The [2026-12-28 snapshot](data/foshan/stage1/20261228/) counts each source record once, even when split into several passages. The table compares the web retrieval index built from each dataset.

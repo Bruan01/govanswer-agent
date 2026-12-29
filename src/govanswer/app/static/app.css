@@ -579,7 +579,7 @@ textarea::placeholder {
   gap:6px;
   margin:15px 0 12px 34px;
 }
-.source-chip {
+.source-chip,.candidate-chip {
   font-size:10px;
   display:flex;
   align-items:center;
@@ -590,11 +590,11 @@ textarea::placeholder {
   color:#7b876c;
   border-radius:6px;
 }
-.source-chip svg {
+.source-chip svg,.candidate-chip svg {
   width:12px;
   height:12px;
 }
-.source-chip:hover {
+.source-chip:hover,.candidate-chip:hover {
   background:#f0f4eb;
 }
 .message-tools {
@@ -1008,3 +1008,21 @@ textarea:focus-visible {
 
 details.source-meta { overflow-wrap:anywhere; }
 details.source-meta summary { cursor:pointer; }
+.inline-cite,.expand-quote { border:0; color:#286950; background:transparent; font-size:12px; padding:0 3px; }
+.inline-cite { border-radius:4px; background:#edf5ee; margin:0 1px; }
+.inline-cite:hover,.expand-quote:hover { text-decoration:underline; }
+.answer-evidence { margin:16px 0 12px 34px; padding:14px 16px; border:1px solid #dde5da; border-radius:13px; background:#fafbf8; }
+.evidence-heading { display:flex; gap:7px; align-items:center; flex-wrap:wrap; color:#374939; font-size:13px; }
+.evidence-heading svg { width:15px; height:15px; }
+.evidence-badge { margin-left:auto; background:#e6f1e9; border-radius:5px; padding:4px 8px; font-size:11px; color:#31654d; }
+.evidence-reason,.evidence-quote small { color:#657467; line-height:1.6; font-size:12px; }
+.evidence-reason { margin:7px 0 0; }
+.evidence-quote,.evidence-other { margin-top:12px; padding-top:12px; border-top:1px solid #e2e8df; }
+.evidence-quote :is(.source-chip,.candidate-chip) { border:0; text-align:left; font-size:12px; font-weight:600; line-height:1.65; color:#33634b; padding:0; max-width:100%; overflow-wrap:anywhere; }
+.evidence-quote :is(.source-chip,.candidate-chip) svg { flex:none; }
+.evidence-quote small { display:block; margin-top:3px; font-size:11px; }
+.evidence-quote blockquote { border-left:3px solid #bacfbf; padding-left:12px; margin:9px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.8; color:#354236; }
+.evidence-quote .short { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.expand-quote { margin:8px 0 0 12px; }
+.evidence-other summary { color:#536d58; cursor:pointer; font-size:12px; }
+@media(max-width:700px){ .answer-evidence { margin-left:0; padding:12px; } }

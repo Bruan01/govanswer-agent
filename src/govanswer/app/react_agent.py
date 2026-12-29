@@ -7,10 +7,12 @@ import time
 
 from ..interpretation.dialogue import TITLES, job_loss_followup, resolve_service
 from ..interpretation.interpreter import detect_matters
+from ..kg.reference import graph_references
 from ..retrieval.foshan import district_name, region_codes, stated_region
 from ..retrieval.guides import REGION_CODE
 from .dialogue import SCHEMAS, TOOLS, composition, conversational, parse_call, prompt, render
 from .provider import ProviderError
+from .selection import candidates
 from .workflow import ASK_MATTER, Case, Decision, Session, Turn, pending_case, social_reply, update_case
 
 
@@ -19,7 +21,8 @@ TOOL_LABELS = {
     "understand_question": "核对事项与用户事实",
     "evaluate_case": "条件与材料查询 · 知识图谱",
     "retrieve_evidence": "指南原文 · 本地快照",
-    "search_foshan": "佛山办事资料检索",
+    "search_foshan": "佛山办事资料检索 · RAG",
+    "graph_references": "办事指南字段查询 · KG",
 }
 
 
@@ -56,6 +59,8 @@ class ToolContext:
         self.workflow, self.state, self.text = workflow, state, text
         self.corpus = corpus
         self.hits = None
+        self.graph_hits = None
+        self.unavailable = False
         self.rewrite = ""
         self.reference_request = False
         self.parsed = None
@@ -77,6 +82,7 @@ class ToolContext:
 
         if name == "understand_question":
             self.case, self.assessment, self.evidence, self.scope, self.hits = None, None, None, "", None
+            self.graph_hits = None
             active = self.state.cases.get(self.state.active) if self.state.active else None
             selected_region = stated_region(self.text) if not (active and active.pending) else ""
             if selected_region:
@@ -124,13 +130,32 @@ class ToolContext:
             cases[key] = self.case
             self.state = Session(cases, key, preferred_region=self.state.preferred_region)
             return {"status": "ok", "interpretation": asdict(parsed), "case": asdict(self.case)}
+        if name == "graph_references":
+            question = self.state.lookup_text if stated_region(self.text) else self.text
+            self.graph_hits = graph_references(self.state.lookup_matter, self.state.lookup_region,
+                                               question, self.parsed.goal)
+            return {"status": "ok" if self.graph_hits else "no_match",
+                    "sources": [asdict(hit) for hit in self.graph_hits]}
         if name == "search_foshan":
-            if self.scope != "lookup":
-                return {"error": "请先使用 understand_question 确认需检索的事项和地区。"}
+            if self.case:
+                matter, region = self.case.matter, REGION_CODE
+                rewrite = self.rewrite if not (set(region_codes(self.rewrite)) - {region}) else ""
+                query = " ".join(filter(None, (TITLES[matter], rewrite, self.text)))
+            elif self.scope == "lookup":
+                matter, region, query = self.state.lookup_matter, self.state.lookup_region, self.state.lookup_text
+            else:
+                return {"error": "请先确认需检索的事项和地区。"}
             if self.hits is None:
-                self.hits = self.corpus.search(
-                    self.state.lookup_matter, self.state.lookup_text, self.state.lookup_region,
-                ) if self.corpus else ()
+                try:
+                    found = self.corpus.search(matter, query, region) if self.corpus else ()
+                except OSError:
+                    self.unavailable = True
+                    found = ()
+                expected = "佛山市" if region == "440600" else "佛山市" + district_name(region)
+                self.hits = tuple(h for h in found if h.matter == matter and h.region == expected
+                                  and h.text.strip() and h.url.startswith("https://") and h.source_id)
+            if self.unavailable:
+                return {"error": "检索库暂时不可用。"}
             return {"status": "ok" if self.hits else "no_match", "sources": [asdict(hit) for hit in self.hits]}
         if name == "evaluate_case":
             if self.case is None:
@@ -145,7 +170,12 @@ class ToolContext:
             refs = self.assessment.references
             matter = self.case.matter
             version = self.workflow.supported[matter]
-            hits = self.workflow.evidence_for(self.case, self.parsed.query or self.text, self.assessment, self.corpus)
+            try:
+                hits = self.workflow.evidence_for(self.case, self.parsed.query or self.text, self.assessment, self.corpus)
+            except OSError:
+                # A failed optional PostgreSQL annotation must not hide pinned evidence.
+                hits = self.workflow.evidence_for(self.case, self.text, self.assessment)
+                self.unavailable = True
             self.evidence = tuple(item for item in hits if item.matter == matter and item.version == version
                                   and item.lines in refs and item.url and item.text.strip())
             return {"status": "ok", "evidence": [dict(asdict(item), citation=f"E{number}")
@@ -157,23 +187,27 @@ class ToolContext:
         pending_question = self.state.ambiguous_text if matter in self.state.ambiguous_candidates else ""
         regions = region_codes(self.text) or region_codes(pending_question)
         continued = self.state.lookup_matter == matter
-        corpus_topic = self.corpus is not None and self.corpus.covers(matter)
+        try:
+            corpus_topic = self.corpus is not None and self.corpus.covers(matter)
+        except OSError:
+            self.unavailable = True
+            corpus_topic = True
         region = regions[0] if len(regions) == 1 else ""
         if not regions:
             region = (self.state.lookup_region if continued else "") or self.state.preferred_region
         if matter in self.workflow.supported:
-            benefit_period = re.search(r"(?:领取|享受)[^，。？]{0,16}期间", self.text)
+            benefit_period = re.search(r"(?:领(?:取)?|享受)[^，。？]{0,16}期间|医保|医疗保险|停领|停发", self.text)
             timing_or_fee = re.search(
-                r"多久|几天|多长时间|多少钱|收费|费用|时限|进度|发放|到账|有效期", self.text,
+                r"多久|几天|几个工作日|多长时间|多少钱|收费|费用|时限|进度|发放|到账|有效期", self.text,
             )
-            reference_question = corpus_topic and (benefit_period or timing_or_fee or (
+            reference_question = self.corpus is not None and (benefit_period or timing_or_fee or (
                 self.reference_request and self.parsed.goal is None and not self.parsed.facts and not self.state.active))
             other_region = bool(region and region != REGION_CODE) or len(regions) > 1
             if not (other_region or reference_question):
                 return False
             if not region and not regions:
                 region = REGION_CODE
-        elif not corpus_topic:
+        elif not corpus_topic and not (region == REGION_CODE and self.corpus is not None and matter in TITLES):
             return False
 
         prior_query = self.state.lookup_text if continued and region == self.state.lookup_region else pending_question
@@ -190,6 +224,8 @@ class ToolContext:
         return True
 
     def required_check(self):
+        if self.scope == "lookup" and self.state.lookup_region == REGION_CODE and self.graph_hits is None:
+            return "graph_references"
         if self.scope == "lookup" and self.hits is None:
             return "search_foshan"
         if self.scope:
@@ -198,6 +234,15 @@ class ToolContext:
             return "evaluate_case"
         if self.assessment.references and self.evidence is None:
             return "retrieve_evidence"
+        if self.corpus is not None and self.hits is None:
+            return "search_foshan"
+        return None
+
+    def compare(self, result):
+        if self.scope == "lookup" or (self.case and self.corpus is not None):
+            personal = bool(self.case and (self.case.goal != "method" or result["action"] != "answer"))
+            return candidates(result, self.evidence or self.graph_hits or (), self.hits or (),
+                              personal=personal, unavailable=self.unavailable)
         return None
 
     def result(self):
@@ -307,9 +352,12 @@ class ReactAgent:
     def local_turn(self, state, text):
         context = ToolContext(self.workflow, state, text, self.corpus)
         context.call("understand_question")
-        if context.scope == "lookup":
-            context.call("search_foshan")
-            return context.result()
+        if context.scope == "lookup" or (context.case and self.corpus is not None):
+            while (check := context.required_check()):
+                context.call(check)
+            result = context.result()
+            context.compare(result)
+            return result
         if context.scope in {"social", "capabilities", "matter_unclear", "clarify_region"}:
             return context.result()
         return turn_data(self.workflow.handle_turn(state, text, corpus=self.corpus))
@@ -331,6 +379,7 @@ class ReactAgent:
         route = "conversation"
         rendering = "model"
         retried = False
+        selection = None
 
         def execute(name, args=None):
             item = {"step": len(trace) + 1, "tool": name if name in TOOL_LABELS else "unknown",
@@ -348,12 +397,24 @@ class ReactAgent:
         try:
             for step in range(1, config["max_steps"] + 1):
                 emit("model_start", {"step": step, "model": config["model"],
-                                     "label": "正在组织答复" if result else "正在理解您的问题"})
+                                     "label": "正在对照图谱与检索原文" if selection else
+                                     "正在组织答复" if result else "正在理解您的问题"})
                 message, step_usage = self.provider.step(config, messages, TOOLS)
                 for key, value in step_usage.items():
                     usage[key] = usage.get(key, 0) + value
                 calls = message.get("tool_calls") or []
                 draft = (message.get("content") or "").strip()
+                if selection:
+                    if not calls and selection.apply(draft):
+                        rendering = "selected"
+                        break
+                    if not retried and step < config["max_steps"]:
+                        retried = True
+                        messages.append({"role": "user", "content": (
+                            "请按上一条工具的要求重新选择，只返回合法JSON。编号必须来自候选，个人核验必须保留全部K编号且answer为空。")})
+                        continue
+                    rendering = "verified"
+                    break
                 if not calls:
                     if result is not None:
                         if render(result, draft):
@@ -418,6 +479,14 @@ class ReactAgent:
                         while (check := context.required_check()):
                             execute(check)
                         result = context.result()
+                        selection = context.compare(result)
+                        if selection:
+                            messages.append({"role": "tool", "tool_call_id": safe_call["id"],
+                                             "content": json.dumps(selection.prompt(), ensure_ascii=False)})
+                            continue
+                        if result.get("comparison", {}).get("choice") == "kg" and not context.case:
+                            rendering = "verified"
+                            break
                     if (result.get("case") or {}).get("clarification"):
                         # No model preamble claiming an unconfirmed fact was recorded.
                         rendering = "verified"
