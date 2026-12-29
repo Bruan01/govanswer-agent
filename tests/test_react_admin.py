@@ -405,6 +405,20 @@ class AdminHTTPTests(unittest.TestCase):
         status, _ = self.request("POST", "/api/admin/setup", {"password": "test-password-123"})
         self.assertEqual(status, 200)
 
+    def test_knowledge_is_admin_only_and_paged(self):
+        root = "/api/admin/knowledge/"
+        for route in ("kg", "kg/node?id=M-FS-001", "rag", "rag/source", "rag/stats"):
+            self.assertEqual(self.request("GET", root + route)[0], 401)
+        self.setup_admin()
+        status, payload = self.request("GET", root + "kg?kind=Matter&limit=2")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(payload)["items"]), 2)
+        self.assertEqual(self.request("GET", root + "kg/node?id=unknown")[0], 404)
+        for query in ("page=0", "limit=51", "kind=invalid", "q=%00", "limit=-1"):
+            self.assertEqual(self.request("GET", root + "kg?" + query)[0], 400)
+        self.assertEqual(self.request("GET", root + "rag/stats")[0], 503)
+        self.assertEqual(self.request("GET", root + "unknown")[0], 404)
+
     def test_login_settings_key_redaction_and_admin_only_records(self):
         self.assertEqual(self.request("GET", "/api/admin/settings")[0], 401)
         self.setup_admin()

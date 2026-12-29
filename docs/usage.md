@@ -81,15 +81,41 @@ curl http://127.0.0.1:8000/api/chat \
 PYTHONPATH=src python scripts/dialogue_eval.py --online --data-dir var
 ```
 
+## 后台知识库
+
+管理员登录后可打开 `/admin#kg` 和 `/admin#rag`。所有数据接口都校验管理员会话。
+
+- **KG** 读取程序内置的知识图谱，节点列表每页 10 项。点击节点后每次展示最多 6 条相邻关系，箭头表示关系方向。选择关系类型可单独查看所需材料或受理条件。点击相邻节点继续探索，用「返回」回到原来的关系页。下方可逐条核对证据、指南版本和字段。更新图谱后需重启服务。
+- **RAG** 从 PostgreSQL 读取办事指南、申请材料、知识条目、官方问答。默认每页 20 条，按来源 ID 使用游标翻页。只有「参与检索」的记录进入 BM25 索引。详情展示官方链接、分类字段、片段及每页最多 1,200 字的来源正文。仅有元数据的记录保留可用字段。
+
+### 导入与更新
+
+从仓库根目录执行。先按[采集说明](foshan-collection.md)生成完整导出。只有公开快照时，可以把下方路径改为 `data/foshan/stage1/20261228`。两种快照均有 958 条来源，分别有 741 和 223 条可检索。
+
+```bash
+python -m pip install -e '.[postgres]'
+mkdir -p var
+test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
+docker compose up -d --wait rag
+govanswer rag-import --foshan-export var/foshan/export
+govanswer serve --port 8011
+```
+
+- Compose 将 PostgreSQL 16 绑定在 `127.0.0.1:55432`，数据保存在命名卷。保留初始化时生成的 `var/rag_password`，不要提交至 Git。会话、管理密码哈希与模型设置继续使用 SQLite。
+- 外部数据库可设置环境变量 `GOVANSWER_RAG_DSN`，其优先级高于数据目录中的 `rag_password`。导入需要在目标库中创建 `govanswer` 模式和表，并安装或预先启用 `pg_trgm`。服务查询通过只读连接池执行。
+- 每次执行 `rag-import` 都在事务中替换该模式的来源、片段、词项权重和统计数据。请在采集结束后导入。文件不全或统计与导出清单不符时导入失败并回滚。导入成功后刷新页面，后续检索读取新快照。
+- 启动时检测到数据库配置会优先使用 PostgreSQL。若启动失败，请检查服务、连接和导入状态。显式传入 `serve --foshan-export 路径` 可强制使用文件模式，此时后台只开放 KG 浏览。
+- 本机测试可执行 `GOVANSWER_TEST_POSTGRES=1 PYTHONPATH=src python -m unittest discover -s tests`。测试账户需要建库权限，测试结束后会删除其创建的随机名称测试库。
+
 ## 接入佛山采集资料
 
-从仓库根目录启动时，网页优先读取 `var/foshan/export/`。导出位于其他位置时使用：
+文件模式下，从仓库根目录启动时，网页优先读取 `var/foshan/export/`。导出位于其他位置时使用：
 
 ```bash
 govanswer serve --foshan-export /path/to/foshan/export
 ```
 
-若只有仓库中的公开快照，网页可用指南索引和结构化材料。完整 FAQ 和文章正文来自本机采集导出。首批导出共 958 条，检索只使用标记为 `reference` 的 741 条，按确认的事项与市本级或五区筛选。可以先补充办理地区，系统会在当前会话里记住它。询问可查事项时，会按已确认地区展示范围。地区缺失且要查具体事项时，系统先确认地区。返回资料的标题、地区与官方链接供核对。重启服务会重新读取本地导出。
+若只有仓库中的公开快照，网页可用指南索引和结构化材料。完整 FAQ 和文章正文来自本机采集导出。首批导出共 958 条，检索只使用标记为 `reference` 的 741 条，按确认的事项与市本级或五区筛选。可以先补充办理地区，系统会在当前会话里记住它。询问可查事项时，会按已确认地区展示范围。地区缺失且要查具体事项时，系统先确认地区。返回资料的标题、地区与官方链接供核对。文件模式下，重启服务会重新读取本地导出。
 
 `search_foshan` 为参考资料检索。三水试点的资格和条件判断继续使用图谱规则。配置在线 ReAct 后，工具返回的参考摘录会随本轮请求发送给已配置的模型服务。
 

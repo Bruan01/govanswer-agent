@@ -86,10 +86,13 @@ class Index:
     def search(self, question: str, region: str = "", top_k: int = 3) -> list[Document]:
         return [doc for _, doc in self.rank(question, region, top_k)]
 
+    def weight(self, term: str, frequency: int, length: int) -> float:
+        idf = math.log(1 + (len(self.documents) - self.df[term] + 0.5) / (self.df[term] + 0.5))
+        return idf * frequency * 2.2 / (frequency + 1.2 * (0.25 + 0.75 * length / self.average))
+
     def rank(self, question: str, region: str = "", top_k: int = 3) -> list[tuple[float, Document]]:
         query = set(tokenize(question))
         ranked = []
-        n = len(self.documents)
         for doc, counts, length in zip(self.documents, self.counts, self.lengths):
             if region and doc.region not in (region, "全国"):
                 continue
@@ -98,9 +101,7 @@ class Index:
                 frequency = counts.get(term, 0)
                 if not frequency:
                     continue
-                idf = math.log(1 + (n - self.df[term] + 0.5) / (self.df[term] + 0.5))
-                score += idf * frequency * 2.2 / (
-                    frequency + 1.2 * (0.25 + 0.75 * length / self.average))
+                score += self.weight(term, frequency, length)
             if score > 0:
                 ranked.append((score, doc.id, doc))
         ranked.sort(key=lambda item: (-item[0], item[1]))

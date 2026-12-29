@@ -13,6 +13,9 @@ authors = [{name = "GovAnswer Agent contributors"}]
 keywords = ["government", "rag", "agent", "question-answering", "中文问答"]
 dependencies = []
 
+[project.optional-dependencies]
+postgres = ["psycopg[binary,pool]>=3.2,<4"]
+
 [project.scripts]
 govanswer = "govanswer.cli:main"
 
