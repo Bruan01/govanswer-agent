@@ -78,7 +78,7 @@ Sign in to the admin console and select **知识库**. Both views are read-only.
 
 Navigate from graph evidence to a matching passage and back. For an existing PostgreSQL snapshot, run `govanswer rag-link` and restart the server to build links without reimporting sources.
 
-Use **检索测试** to select a district and a service, then submit a query. Inspect lexical and cosine scores and open the exact source passage.
+Use **检索测试** to select a district and service, then compare hybrid, BM25-only and vector-only results for the same query. The selection applies only to the probe. Open each result to inspect its source. For a full snapshot, see the [retrieval replay](docs/usage.md#三种检索模式对照).
 
 ### Enable PostgreSQL and hybrid retrieval
 

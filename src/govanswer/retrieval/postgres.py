@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 from ..contracts import Evidence, Reference
-from .foshan import EXPORT_FILES, SECTIONS, FoshanCorpus, _rows, expand_query, select_hits
+from .foshan import EXPORT_FILES, SECTIONS, FoshanCorpus, _rows, expand_query, scoped_query, select_hits
 from .knowledge import tokenize
 from .vectors import DIM, IDENTITY, MODEL, Encoder, fuse
 
@@ -284,30 +284,46 @@ class PostgresCorpus:
     def search(self, matter, query, region):
         return self.ranked_search(matter, query, region)[0]
 
-    def ranked_search(self, matter, query, region):
+    def ranked_search(self, matter, query, region, *, mode="auto"):
+        if mode not in ("auto", "bm25", "vector", "hybrid"):
+            raise ValueError("检索模式无效。")
+        if mode in ("hybrid", "vector") and not self.encoder:
+            raise ValueError("本地向量检索未启用。")
+        query = scoped_query(query, region)
         terms = sorted(set(tokenize(expand_query(query))))
         if not query.strip() or not matter or not region or (not terms and not self.encoder):
             return (), {}
-        vector = self.encoder.query(query) if self.encoder else None
+        vector = self.encoder.query(query) if self.encoder and mode != "bm25" else None
         with self.connection() as db:
             # Both ranks and the citations must refer to one published snapshot.
             db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            lexical = db.execute("""
-                SELECT passage AS id, sum(weight) score FROM govanswer.terms
-                WHERE topic=%s AND region=%s AND term=ANY(%s)
-                GROUP BY passage ORDER BY score DESC, passage LIMIT 12
-            """, (matter, region, terms)).fetchall()
+            if vector:
+                current = db.execute("SELECT stats->>'encoder' AS encoder FROM govanswer.snapshot WHERE singleton").fetchone()
+                if not current or current["encoder"] != IDENTITY:
+                    if mode != "auto":
+                        raise ValueError("向量索引已变化，请重新加载。")
+                    vector = None
+            lexical = []
+            if mode != "vector":
+                lexical = db.execute("""
+                    SELECT passage AS id, sum(weight) score, count(*) matches FROM govanswer.terms
+                    WHERE topic=%s AND region=%s AND term=ANY(%s)
+                    GROUP BY passage ORDER BY score DESC, passage LIMIT 12
+                """, (matter, region, terms)).fetchall()
             semantic = []
             if vector:
                 semantic = db.execute("""
-                    SELECT v.passage AS id, 1 - (v.embedding <=> %s::vector) AS score
+                    SELECT v.passage AS id, s.kind, 1 - (v.embedding <=> %s::vector) AS score
                     FROM govanswer.embeddings v JOIN govanswer.passages p ON p.id=v.passage
                     JOIN govanswer.sources s ON s.id=p.source_id
                     WHERE s.status='reference' AND s.region_code=%s AND s.topics @> ARRAY[%s]::text[]
-                    AND (SELECT stats->>'encoder' FROM govanswer.snapshot WHERE singleton)=%s
                     ORDER BY score DESC,v.passage LIMIT 12
-                """, (vector, region, matter, IDENTITY)).fetchall()
+                """, (vector, region, matter)).fetchall()
                 semantic = [r for r in semantic if r["score"] >= 0.5]
+            # A single shared bigram is weak evidence for a long, unrelated
+            # question if the semantic channel also found nothing.
+            if vector and not semantic and len(terms) >= 6 and not any(r["matches"] > 1 for r in lexical):
+                return (), {}
             ids = fuse(lexical, semantic)
             if not ids:
                 return (), {}

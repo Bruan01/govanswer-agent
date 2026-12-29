@@ -96,8 +96,20 @@ class FoshanCorpus:
         index = self.indexes.get((matter, region))
         if index is None:
             return ()
-        candidates = index.search(expand_query(query), top_k=12)
+        candidates = index.search(expand_query(scoped_query(query, region)), top_k=12)
         return select_hits(matter, [self.evidence[doc.id] for doc in candidates])
+
+
+def scoped_query(query, region):
+    """Drop the already selected location prefix, preserving other places in the question."""
+    place = DISTRICTS.get(region)
+    if place:
+        prefix = rf"(?:佛山市?)?{place}区?"
+    elif region == CITY:
+        prefix = r"(?:佛山市?)?(?:市本级|市级|市直|本级)"
+    else:
+        return query.strip()
+    return re.sub(rf"^(?:我在|在)?{prefix}[，,、：: ]*", "", query.strip()).strip()
 
 
 def expand_query(query):
@@ -108,6 +120,7 @@ def expand_query(query):
 
 def select_hits(matter, candidates):
     hits = {}
+    seen_ids = set()
     if matter == "FS-007":
         # Multi-topic guides share a title across chunks for first issue,
         # exchange and reissue. Require reissue evidence in the body itself.
@@ -116,9 +129,12 @@ def select_hits(matter, candidates):
     for source in candidates:
         # Repeated FAQ entries and multiple chunks from one record should
         # not crowd out other evidence in the short chat response.
-        key = (source.title, source.source_id if source.section.startswith(("知识条目", "办事指南"))
-               else source.text)
-        hits.setdefault(key, replace(source, matter=matter))
+        key = (source.title, source.text)
+        if source.source_id in seen_ids or key in hits:
+            continue
+        if source.source_id:
+            seen_ids.add(source.source_id)
+        hits[key] = replace(source, matter=matter)
         if len(hits) == 3:
             break
     return tuple(hits.values())

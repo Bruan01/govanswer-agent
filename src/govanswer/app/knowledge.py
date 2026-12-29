@@ -42,7 +42,8 @@ def knowledge_view(path, query, corpus):
             topic, region, text = field("topic", TITLES), field("region", (CITY, *DISTRICTS)), field("q")
             if not (topic and region and text):
                 raise ValueError("请填写检索问题并指定地区和事项。")
-            hits, ranks = corpus.ranked_search(topic, text, region)
+            mode = field("mode", ("auto", "bm25", "vector", "hybrid")) or "auto"
+            hits, ranks = corpus.ranked_search(topic, text, region, mode=mode)
             return {"items": [dict(id=h.source_id, title=h.title, section=h.section,
                                    page=int(h.chunk_id.rsplit(":", 1)[1]), ranks=ranks[h.chunk_id],
                                    preview=h.text[:110]) for h in hits]}

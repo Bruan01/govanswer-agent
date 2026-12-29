@@ -86,9 +86,11 @@ class Encoder:
 def fuse(lexical, semantic):
     """Reciprocal rank fusion. Both inputs are already scoped and ordered."""
     scores = {}
-    # Short ranked lists: preserve first-place lexical hits (e.g. exact
-    # document names) over low-ranked matches shared by both retrievers.
-    for ranked, weight in ((lexical, 1.5), (semantic, 1.0)):
+    # Questions paraphrase FAQ titles more often than document names.
+    # Use only retrieved metadata here, never the expected source or label.
+    faq = semantic and semantic[0].get("kind") == "faq"
+    weights = (1.0, 2.0) if faq else (1.5, 1.0)
+    for ranked, weight in zip((lexical, semantic), weights):
         for rank, row in enumerate(ranked, 1):
             key = row["id"]
             scores[key] = scores.get(key, 0) + weight / (1 + rank)

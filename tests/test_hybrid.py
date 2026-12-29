@@ -5,6 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from govanswer.contracts import Evidence
+from govanswer.retrieval.foshan import scoped_query, select_hits
 from govanswer.retrieval.passages import passages
 from govanswer.retrieval.vectors import Encoder, fuse, model_files
 
@@ -41,6 +43,23 @@ class PassageTests(unittest.TestCase):
         self.assertEqual(fuse(items("ab"), items("bc")), ["b", "a", "c"])
         self.assertEqual(fuse(items("abcde"), items("e"))[0], "a")
         self.assertEqual(fuse([], items("za")), ["z", "a"])
+
+    def test_scoped_query_only_strips_selected_prefix(self):
+        self.assertEqual(scoped_query("佛山市三水区 今天会下雨吗", "440607"), "今天会下雨吗")
+        self.assertEqual(scoped_query("佛山市本级 社保卡", "440600"), "社保卡")
+        self.assertEqual(scoped_query("在南海区参保能在三水办吗", "440607"), "在南海区参保能在三水办吗")
+        self.assertEqual(scoped_query("三水区", "440607"), "")
+
+    def test_duplicate_faq_passages_do_not_crowd_out_other_sources(self):
+        def faq(key, text):
+            return Evidence("", "", "https://example.org/", "官方问答", None, text, title="问", source_id=key)
+        hits = select_hits("FS-001", [faq("a", "一"), faq("a", "二"), faq("b", "一"), faq("c", "三")])
+        self.assertEqual([h.source_id for h in hits], ["a", "c"])
+
+    def test_faq_rank_weight_is_chosen_from_the_returned_source(self):
+        lexical = [{"id": "a"}]
+        self.assertEqual(fuse(lexical, [{"id": "b", "kind": "faq"}]), ["b", "a"])
+        self.assertEqual(fuse(lexical, [{"id": "b", "kind": "material"}]), ["a", "b"])
 
     def test_missing_model_never_downloads_at_runtime(self):
         with TemporaryDirectory() as path, self.assertRaises(ValueError):
@@ -82,15 +101,27 @@ class VectorTests(unittest.TestCase):
             hit, = result["items"]
             self.assertEqual(hit["id"], "guide")
             self.assertEqual(set(hit["ranks"]), {"bm25", "cosine"})
+            params = "topic=FS-001&region=440607&q=三水区失业保险金申请条件&mode="
+            for mode, channels in (("bm25", {"bm25"}), ("vector", {"cosine"}), ("hybrid", {"bm25", "cosine"})):
+                test, = knowledge_view("rag/search", params + mode, pg)["items"]
+                self.assertEqual(set(test["ranks"]), channels)
+                self.assertEqual(test["id"], "guide")
+            with self.assertRaises(ValueError):
+                knowledge_view("rag/search", params + "any", pg)
+            self.assertFalse(pg.search("FS-001", "三水区", "440607"))
             self.assertFalse(pg.search("FS-001", "失业保险金", "440608"))
             with self.assertRaises(ValueError):
                 knowledge_view("rag/search", "q=失业保险金", pg)
             offline = PostgresCorpus(dsn, path)
             self.addCleanup(offline.close)
             self.assertFalse(offline.stats()["hybrid"])
+            with self.assertRaises(ValueError):
+                knowledge_view("rag/search", params + "vector", offline)
             self.assertTrue(offline.search("FS-001", "失业保险金", "440607"))
             import_snapshot(dsn, path)
             self.assertFalse(pg.stats()["hybrid"])
+            with self.assertRaises(ValueError):
+                knowledge_view("rag/search", params + "hybrid", pg)
             self.assertTrue(pg.search("FS-001", "失业保险金", "440607"))
             with psycopg.connect(dsn) as conn:
                 self.assertEqual(conn.execute("SELECT count(*) FROM govanswer.embeddings").fetchone()[0], 0)

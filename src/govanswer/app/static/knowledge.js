@@ -283,11 +283,13 @@ const knowledge = (() => {
       for (const id of (stats.scope[area.value] || []).slice().sort()) topic.add(new Option(stats.topics[id] || id, id));
     }
     updateTopics();
-    form.append(area, topic, query, el('button', 'secondary-button', '测试检索'));
+    const modes = stats.hybrid ? {hybrid:'混合检索', bm25:'仅 BM25', vector:'仅向量'} : {bm25:'仅 BM25'};
+    const method = select('检索模式', modes, () => {}, stats.hybrid ? 'hybrid' : 'bm25');
+    form.append(area, topic, method, query, el('button', 'secondary-button', '测试检索'));
     form.oninput = () => { active.delete(results); results.removeAttribute('aria-busy'); results.replaceChildren(); };
     form.onsubmit = event => {
       event.preventDefault();
-      load(results, 'rag/search', {region:area.value, topic:topic.value, q:query.value}, data => {
+      load(results, 'rag/search', {region:area.value, topic:topic.value, mode:method.value, q:query.value}, data => {
         results.replaceChildren();
         if (!data.items.length) results.append(el('p', 'kb-message', '该范围内没有匹配的片段。'));
         for (const hit of data.items) {
