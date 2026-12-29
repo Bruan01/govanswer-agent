@@ -49,7 +49,7 @@ class Application:
     def __init__(self, store, workflow, provider=None, *, corpus=None):
         self.store, self.workflow = store, workflow
         self.provider = provider if provider is not None else SiliconFlow()
-        self.runtime = ReactAgent(workflow, self.provider, corpus)
+        self.runtime = ReactAgent(workflow, self.provider, corpus, policy_store=store)
         self.locks = {}
         self.lock = Lock()
 

@@ -34,7 +34,9 @@ class FakeProvider:
         if not config["api_key"] or not config["model"]:
             raise ProviderError("请先配置 API Key 和模型。")
         self.calls += 1
-        assert {tool["function"]["name"] for tool in tools} == {"list_services", "check_case", "search_foshan"}
+        assert {tool["function"]["name"] for tool in tools} == {
+            "list_services", "check_case", "search_foshan", "discover_services",
+        }
         last = messages[-1]
         if last["role"] == "tool":
             observation = json.loads(last["content"])

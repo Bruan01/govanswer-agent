@@ -7,10 +7,12 @@ import time
 
 from ..interpretation.dialogue import TITLES, job_loss_followup, resolve_service
 from ..interpretation.interpreter import detect_matters
-from ..kg.reference import graph_references
+from ..kg.reference import discover_graph, graph_references
+from ..retrieval.discovery import rerank
 from ..retrieval.foshan import district_name, region_codes, stated_region
 from ..retrieval.guides import REGION_CODE
-from .dialogue import SCHEMAS, TOOLS, composition, conversational, parse_call, prompt, render
+from .dialogue import SCHEMAS, TOOLS, composition, conversational, discovery_plan, plan_calls, prompt, render
+from .eligibility import process as process_eligibility
 from .provider import ProviderError
 from .selection import candidates
 from .workflow import ASK_MATTER, Case, Decision, Session, Turn, pending_case, social_reply, update_case
@@ -31,7 +33,10 @@ def encode_state(state):
             "active": list(state.active) if state.active else None,
             "ambiguous_text": state.ambiguous_text, "ambiguous_candidates": list(state.ambiguous_candidates),
             "lookup_matter": state.lookup_matter, "lookup_text": state.lookup_text, "lookup_region": state.lookup_region,
-            "preferred_region": state.preferred_region}
+            "preferred_region": state.preferred_region, "discovery": state.discovery,
+            "needs": list(state.needs), "discovery_goal": state.discovery_goal,
+            "focus": state.focus, "statements": list(state.statements),
+            "pending_condition": state.pending_condition, "responses": list(state.responses)}
 
 
 def decode_state(value):
@@ -43,6 +48,10 @@ def decode_state(value):
         ambiguous_text=value.get("ambiguous_text", ""), ambiguous_candidates=tuple(value.get("ambiguous_candidates", [])),
         lookup_matter=value.get("lookup_matter", ""), lookup_text=value.get("lookup_text", ""),
         lookup_region=value.get("lookup_region", ""), preferred_region=value.get("preferred_region", ""),
+        discovery=value.get("discovery", False), needs=tuple(value.get("needs", ())),
+        discovery_goal=value.get("discovery_goal", ""), pending_condition=value.get("pending_condition", ""),
+        focus=value.get("focus", ""), statements=tuple(tuple(pair) for pair in value.get("statements", ())),
+        responses=tuple(tuple(pair) for pair in value.get("responses", ())),
     )
 
 
@@ -54,6 +63,10 @@ def turn_data(turn):
             "runtime_state": encode_state(turn.state)}
 
 
+def open_question(text):
+    return bool(re.search(r"有什么|有哪些|哪些.*(?:领|办)|还能领|同时|一起办|分别|一并|都能领", text))
+
+
 class ToolContext:
     def __init__(self, workflow, state, text, corpus=None):
         self.workflow, self.state, self.text = workflow, state, text
@@ -63,11 +76,97 @@ class ToolContext:
         self.unavailable = False
         self.rewrite = ""
         self.reference_request = False
+        self.open_request = False
         self.parsed = None
         self.case = None
         self.assessment = None
         self.evidence = None
         self.scope = ""
+
+    def catalog(self, region):
+        titles = dict(TITLES)
+        if self.corpus and hasattr(self.corpus, "catalog"):
+            titles = {**self.corpus.catalog(region), **titles}
+        return titles
+
+    def prepare_discovery(self, arguments):
+        if not hasattr(self.corpus, "discover"):
+            return False
+        state, text = self.state, self.text
+        broad = open_question(text)
+        parts = re.split(r"和|以及|还有|、|，|同时|还想|另外", text)
+        multiple = len({matches for part in parts if (matches := detect_matters(part)[0])}) > 1
+        if stated_region(text) and not state.discovery:
+            return False
+        explicit = detect_matters(text)[0]
+        # A tool suggestion must not bypass an applicable, pinned personal check.
+        if (not broad and not multiple and not state.pending_condition and
+                ((len(explicit) == 1 and explicit[0] in self.workflow.supported)
+                 or (state.active and not explicit and self.parsed.facts))):
+            return False
+        if not multiple and len(explicit) > 1:
+            return False
+        codes = region_codes(text)
+        followup = state.discovery and (stated_region(text) or re.match(
+            r"^(那|还要|需要|可以|多久|几天|怎么|去哪|要什么|多少钱|材料|费用|条件|时限)", text))
+        region = codes[0] if len(codes) == 1 else state.preferred_region
+        continuation = arguments.get("continuation")
+        if continuation:
+            followup = state.discovery and continuation == "continue"
+        elif state.pending_condition and not explicit:
+            followup = True
+        if followup and not codes:
+            region = state.lookup_region or region
+        # Preserve pending answers and rule checks unless the question actually
+        # names a new indexed service or asks for a wider search.
+        continuing = state.ambiguous_candidates or state.active or state.lookup_matter
+        rewritten = not explicit and self.reference_request and arguments.get("query") and not arguments.get("matter_id")
+        goal = arguments.get("goal") or self.parsed.goal
+        personal = goal == "eligibility" and not set(explicit or self.parsed.candidates) & set(self.workflow.supported)
+        if not (broad or multiple or self.open_request or explicit == ("other",) or rewritten or personal or followup):
+            if explicit or continuing:
+                try:
+                    if not hasattr(self.corpus, "catalog"):
+                        return False
+                    titles = self.corpus.catalog(region)
+                except OSError:
+                    return False
+                if not any(key not in TITLES and title and title in text for key, title in titles.items()):
+                    return False
+        prior = state.lookup_text[-400:] if followup else ""
+        rewrite = arguments.get("query", "")
+        if set(region_codes(rewrite)) - {region}:
+            rewrite = ""
+        query = " ".join(dict.fromkeys(filter(None, (prior, text, rewrite))))
+        needs = tuple(dict.fromkeys(n.strip() for n in arguments.get("needs", ()) if not region_codes(n)))
+        responses = ()
+        if followup:
+            needs = state.needs or needs
+            goal = state.discovery_goal or goal
+            if region == state.lookup_region:
+                responses = state.responses
+                if state.pending_condition and not stated_region(text):
+                    responses = (*responses, (state.pending_condition, text))[-8:]
+        if not needs and personal and not (broad or multiple) and len(explicit) == 1 and explicit[0] in TITLES:
+            needs = (TITLES[explicit[0]],)
+        focus = arguments.get("focus", "").strip()
+        if (not 2 <= len(focus) <= 24 or focus not in text or focus in {"条件", "资格", "申请条件", "申请资格"}
+                or any(focus in need for need in needs) and not re.search(r"只问|仅问|单看|单独", text)):
+            focus = ""
+        statements = ()
+        if goal == "eligibility":
+            if followup and region == state.lookup_region:
+                # Answering one question does not narrow an ongoing full assessment.
+                focus = state.focus
+                statements = state.statements
+            if not stated_region(text):
+                statements = (*statements, (state.pending_condition if statements else "", text))[-16:]
+        self.state = Session(state.cases, lookup_region=region, lookup_text=query,
+                             focus=focus, statements=statements,
+                             preferred_region=state.preferred_region, discovery=True, needs=needs,
+                             discovery_goal=goal or "", responses=responses)
+        self.scope = "clarify_region" if len(codes) > 1 else "discovery"
+        return True
 
     def call(self, name, arguments=None):
         if name == "list_services":
@@ -77,8 +176,9 @@ class ToolContext:
             if region in ("", REGION_CODE):
                 topics.update(self.workflow.supported)
             self.parsed = self.workflow.interpret_current(self.text, self.state)
+            titles = self.catalog(region)
             return {"region": district_name(region) or "佛山", "topics": {
-                key: TITLES[key] for key in sorted(topics) if key in TITLES}}
+                key: titles[key] for key in sorted(topics) if key in titles}}
 
         if name == "understand_question":
             self.case, self.assessment, self.evidence, self.scope, self.hits = None, None, None, "", None
@@ -87,10 +187,16 @@ class ToolContext:
             selected_region = stated_region(self.text) if not (active and active.pending) else ""
             if selected_region:
                 self.state = replace(self.state, preferred_region=selected_region)
-            parsed = resolve_service(self.workflow, self.state, self.text, arguments or {})
+            arguments = dict(arguments or {})
+            if arguments.get("matter_id") not in TITLES:
+                arguments.pop("matter_id", None)
+            parsed = resolve_service(self.workflow, self.state, self.text, arguments)
             self.parsed = parsed
             if arguments and parsed.query == arguments.get("query"):
                 self.rewrite = parsed.query
+            if ((not parsed.dialogue_act or (self.state.discovery and selected_region))
+                    and self.prepare_discovery(arguments)):
+                return {"status": self.scope, "region_code": self.state.lookup_region}
             if parsed.dialogue_act:
                 self.scope = "capabilities" if parsed.dialogue_act in {"capabilities", "coverage_followup"} else "social"
                 return {"status": self.scope, "dialogue_act": parsed.dialogue_act}
@@ -130,6 +236,32 @@ class ToolContext:
             cases[key] = self.case
             self.state = Session(cases, key, preferred_region=self.state.preferred_region)
             return {"status": "ok", "interpretation": asdict(parsed), "case": asdict(self.case)}
+        if self.scope == "discovery" and name in ("graph_references", "search_foshan"):
+            query, region = self.state.lookup_text, self.state.lookup_region
+            needs = self.state.needs
+            goal = self.state.discovery_goal
+            try:
+                def retrieve(phrase):
+                    if name == "graph_references":
+                        return discover_graph(phrase, region, goal)
+                    return self.corpus.discover(phrase, region)
+                if needs:
+                    groups = [(need, retrieve(need)) for need in needs]
+                    hits = rerank(groups, self.catalog(region), goal)
+                else:
+                    hits = retrieve(query)
+            except OSError:
+                self.unavailable = True
+                hits = ()
+            if name == "graph_references":
+                self.graph_hits = hits
+            else:
+                if self.graph_hits:
+                    seen = {(h.matter, h.region, h.text.strip()) for h in self.graph_hits}
+                    hits = tuple(h for h in hits if (h.matter, h.region, h.text.removeprefix("受理条件").strip()) not in seen)
+                self.hits = hits
+            return {"status": "ok" if hits else "no_match", "needs": list(needs),
+                    "sources": [asdict(h) for h in hits]}
         if name == "graph_references":
             question = self.state.lookup_text if stated_region(self.text) else self.text
             self.graph_hits = graph_references(self.state.lookup_matter, self.state.lookup_region,
@@ -224,6 +356,10 @@ class ToolContext:
         return True
 
     def required_check(self):
+        if self.scope == "discovery":
+            if self.graph_hits is None:
+                return "graph_references"
+            return "search_foshan" if self.hits is None else None
         if self.scope == "lookup" and self.state.lookup_region == REGION_CODE and self.graph_hits is None:
             return "graph_references"
         if self.scope == "lookup" and self.hits is None:
@@ -239,7 +375,7 @@ class ToolContext:
         return None
 
     def compare(self, result):
-        if self.scope == "lookup" or (self.case and self.corpus is not None):
+        if self.scope in ("lookup", "discovery") or (self.case and self.corpus is not None):
             personal = bool(self.case and (self.case.goal != "method" or result["action"] != "answer"))
             return candidates(result, self.evidence or self.graph_hits or (), self.hits or (),
                               personal=personal, unavailable=self.unavailable)
@@ -254,7 +390,7 @@ class ToolContext:
             region = self.state.preferred_region
             topics = self.corpus.topics_for_region(region) if self.corpus else ()
             return turn_data(self.workflow.describe_capabilities(
-                self.state, topics, region=region, summarize=self.parsed.dialogue_act == "coverage_followup",
+                self.state, topics, region=region, catalog=self.catalog(region), summarize=self.parsed.dialogue_act == "coverage_followup",
             ))
         if self.scope == "matter_unclear":
             question = self.parsed.matter_question or (
@@ -267,6 +403,16 @@ class ToolContext:
                 self.state, "clarify", "请问您要查询佛山哪个区的办理资料，还是市本级的资料？",
                 decision=Decision("region_unclear", "按办理地区查找对应的佛山来源。"),
             ))
+        if self.scope == "discovery":
+            hits = (self.graph_hits or ()) + (self.hits or ())
+            if not hits:
+                reply = "检索库暂时不可用，请稍后重试。" if self.unavailable else "当前资料中没有找到相符依据，请补充具体需求或事项名称。"
+                return turn_data(Turn(self.state, "partial", reply, decision=Decision(
+                    "retrieval_unavailable" if self.unavailable else "missing_evidence", reply)))
+            excerpts = "\n".join(f"[E{i}] {h.region} · {h.title} · {h.section}\n{h.text}"
+                                 for i, h in enumerate(hits, 1))
+            return turn_data(Turn(self.state, "answer", "以下是可能相关的资料，适用范围以各条来源为准。\n" + excerpts,
+                                  hits, Decision("guide_reference", "按需求跨事项检索，尚未核定个人资格。")))
         if self.scope == "lookup":
             if self.hits is None:
                 raise ProviderError("模型尚未检索当前事项和地区的佛山办理资料。")
@@ -345,14 +491,15 @@ class ToolContext:
 
 
 class ReactAgent:
-    def __init__(self, workflow, provider, corpus=None):
+    def __init__(self, workflow, provider, corpus=None, *, policy_store=None):
+        self.policy_store = policy_store
         self.workflow, self.provider = workflow, provider
         self.corpus = corpus
 
     def local_turn(self, state, text):
         context = ToolContext(self.workflow, state, text, self.corpus)
         context.call("understand_question")
-        if context.scope == "lookup" or (context.case and self.corpus is not None):
+        if context.scope in ("lookup", "discovery") or (context.case and self.corpus is not None):
             while (check := context.required_check()):
                 context.call(check)
             result = context.result()
@@ -361,6 +508,29 @@ class ReactAgent:
         if context.scope in {"social", "capabilities", "matter_unclear", "clarify_region"}:
             return context.result()
         return turn_data(self.workflow.handle_turn(state, text, corpus=self.corpus))
+
+    def planning_titles(self, text, state, regions):
+        if state.pending_condition:
+            return list(state.needs)
+        region = regions[0] if len(regions) == 1 else state.preferred_region
+        try:
+            titles = {**self.corpus.catalog(region), **TITLES}
+            keys = list(self.corpus.suggest_topics(text, region)) if hasattr(self.corpus, "suggest_topics") else []
+            keys.extend(h.matter for h in self.corpus.discover(text, region))
+            return list(dict.fromkeys(titles[k][:80] for k in keys if k in titles))[:8]
+        except OSError:
+            return []
+
+    def should_plan(self, state, text):
+        parsed = self.workflow.interpret_current(text, state)
+        if parsed.dialogue_act or stated_region(text):
+            return False
+        if state.pending_condition or open_question(text):
+            return True
+        if state.active or state.ambiguous_candidates or len(parsed.candidates) > 1:
+            return False
+        return (parsed.goal == "eligibility" or "符合条件" in text) and not set(parsed.candidates).intersection(
+            self.workflow.supported)
 
     def run(self, state, text, config, emit=lambda event, data: None, *, history=(), presented=()):
         trace, usage = [], {}
@@ -373,7 +543,8 @@ class ReactAgent:
                                                          "planned_registration_in_guangdong"}):
             state = replace(state, preferred_region=region,
                             lookup_region=region if state.lookup_matter else state.lookup_region,
-                            lookup_text="" if state.lookup_region and region != state.lookup_region else state.lookup_text)
+                            lookup_text="" if state.lookup_matter and state.lookup_region
+                            and region != state.lookup_region else state.lookup_text)
         messages = prompt(state, text, history, presented)
         result = None
         route = "conversation"
@@ -399,7 +570,15 @@ class ReactAgent:
                 emit("model_start", {"step": step, "model": config["model"],
                                      "label": "正在对照图谱与检索原文" if selection else
                                      "正在组织答复" if result else "正在理解您的问题"})
-                message, step_usage = self.provider.step(config, messages, TOOLS)
+                structured = hasattr(self.provider, "completion") and hasattr(self.corpus, "discover")
+                if selection and structured:
+                    draft, step_usage = self.provider.completion(config, selection.messages(text, history, retried))
+                    message = {"content": draft}
+                elif step == 1 and structured and self.should_plan(state, text):
+                    examples = self.planning_titles(text, state, regions)
+                    message, step_usage = discovery_plan(self.provider, config, state, text, history, examples)
+                else:
+                    message, step_usage = self.provider.step(config, messages, TOOLS)
                 for key, value in step_usage.items():
                     usage[key] = usage.get(key, 0) + value
                 calls = message.get("tool_calls") or []
@@ -407,6 +586,8 @@ class ReactAgent:
                 if selection:
                     if not calls and selection.apply(draft):
                         rendering = "selected"
+                        if structured and self.policy_store is not None:
+                            process_eligibility(self.policy_store, result, text, self.provider, config, usage)
                         break
                     if not retried and step < config["max_steps"]:
                         retried = True
@@ -454,24 +635,23 @@ class ReactAgent:
                         parsed.dialogue_act, "conversation")
                     result = turn_data(Turn(state, "answer", draft, decision=Decision(reason, "根据本次对话回应。")))
                     break
-                if len(calls) != 1:
-                    raise ProviderError("同一轮只处理一个办理目标。")
                 if result and result["decision"]["reason"] != "capabilities":
                     rendering = "verified"
                     break
-                route, args, safe_call = parse_call(calls[0])
+                route, args, safe_call = plan_calls(calls)
                 messages.append({"role": "assistant", "content": None, "tool_calls": [safe_call]})
                 context = ToolContext(self.workflow, state, text, self.corpus)
                 if route not in SCHEMAS:
                     observation = execute("unknown")
                 else:
-                    if route == "list_services":
+                    if route == "list_services" and not (state.pending_condition and stated_region(text)):
                         if len(regions) == 1:
                             context.state = replace(state, preferred_region=regions[0])
                         listing = execute("list_services")
                         result = context.result()
                         result["catalog"] = listing
                     else:
+                        context.open_request = route == "discover_services" or bool(state.pending_condition and stated_region(text))
                         context.reference_request = route == "search_foshan"
                         execute("understand_question", args)
                         # The model selects the request. Mandatory checks run

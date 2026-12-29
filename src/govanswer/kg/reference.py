@@ -41,7 +41,7 @@ def graph_references(matter, region, query, goal=None):
         if item.get("PROMISE_TYPE_TEXT") and str(props.get("promise_days")) == str(item.get("PROMISE_DAY")):
             add("承诺办结时限（" + item["PROMISE_TYPE_TEXT"] + "）", "AUDIT_ITEM.PROMISE_DAY",
                 item.get("PROMISE_DAY"), [root["id"]])
-    if re.search(r"费用|钱|收费|免费|工本费", query):
+    if re.search(r"费用|多少钱|收费|免费|工本费", query):
         add("是否收费", "AUDIT_ITEM.IS_FEE_TEXT", item.get("IS_FEE_TEXT"), [root["id"]])
     if goal == "method" or re.search(r"网上|窗口|线上|渠道|如何办理|怎么办", query):
         add("办理方式", "AUDIT_ITEM.HANDLE_TYPE_TEXT", item.get("HANDLE_TYPE_TEXT"), [root["id"]])
@@ -63,3 +63,22 @@ def graph_references(matter, region, query, goal=None):
                  if n["properties"]["kind"] == "eligibility"]
         add("受理条件", "AUDIT_ITEM.ACCEPT_CONDITION", item.get("ACCEPT_CONDITION"), nodes or [root["id"]])
     return tuple(hits[:5])
+
+
+def discover_graph(query, region, goal=None):
+    """Search graph matter labels independently of the dialogue classifier."""
+    from ..retrieval.foshan import discovery_query
+
+    if region and region != REGION_CODE:
+        return ()
+    terms = set(tokenize(discovery_query(query)))
+    ranked = []
+    for node in _graph().entities.values():
+        if node["type"] != "Matter":
+            continue
+        label = set(tokenize(node["label"]))
+        common = terms & label
+        if len(common) >= 2 or common & {"失业", "补贴", "生育"}:
+            ranked.append((len(common) / len(label), node["properties"]["guide"]))
+    return tuple(hit for _, matter in sorted(ranked, reverse=True)[:4]
+                 for hit in graph_references(matter, REGION_CODE, query, goal)[:2])

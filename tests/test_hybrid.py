@@ -97,6 +97,8 @@ class VectorTests(unittest.TestCase):
             self.assertEqual((stats["vectors"], stats["dimensions"]), (3, 512))
             pg = PostgresCorpus(dsn)
             self.addCleanup(pg.close)
+            self.assertEqual({h.source_id for h in pg.discover("失业保险金")}, {"guide", "article"})
+            self.assertFalse(pg.discover("失业保险金", "440608"))
             result = knowledge_view("rag/search", "topic=FS-001&region=440607&q=失业保险金申请条件", pg)
             hit, = result["items"]
             self.assertEqual(hit["id"], "guide")

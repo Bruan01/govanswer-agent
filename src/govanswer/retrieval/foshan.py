@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from ..contracts import Evidence
 from .passages import passages
-from .knowledge import Document, Index
+from .knowledge import Document, Index, tokenize
 
 
 DISTRICTS = {
@@ -53,12 +53,15 @@ def _rows(directory):
 
 
 class FoshanCorpus:
-    """Rank passages from the chosen snapshot, scoped by matter and district."""
+    """Support both global discovery and scoped reference lookups."""
 
     def __init__(self, directory):
         groups = defaultdict(list)
         self.evidence = {}
         self.record_count = 0
+        self.chunk_topics = {}
+        self.titles = {}
+        documents = []
         for row in _rows(Path(directory)):
             if row.get("usage") != "reference" or row.get("kind") not in SECTIONS:
                 continue
@@ -80,11 +83,23 @@ class FoshanCorpus:
                     "", version, row["url"], section, lines, body,
                     title=row["title"], region=row["region"], source_id=row["id"], chunk_id=chunk_id,
                 )
-                doc = Document(chunk_id, row["title"], label + " " + body)
+                doc = Document(chunk_id, row["title"], label + " " + body, region)
+                documents.append(doc)
+                self.chunk_topics[chunk_id] = topics
                 for topic in topics:
                     groups[topic, region].append(doc)
+                    self.titles.setdefault(topic, row.get("parent_title") or row["title"])
+        self.global_index = Index(documents)
         self.indexes = {key: Index(documents) for key, documents in groups.items()}
         self.topics = frozenset(topic for topic, _ in self.indexes)
+
+    def discover(self, query, region=""):
+        query = discovery_query(query)
+        docs = self.global_index.search(query, region, top_k=100)
+        return diverse_hits(query, ((self.evidence[d.id], self.chunk_topics[d.id]) for d in docs))
+
+    def catalog(self, region):
+        return {t: self.titles[t] for t in self.topics_for_region(region)}
 
     def topics_for_region(self, region: str) -> frozenset[str]:
         return frozenset(topic for topic, district in self.indexes if district == region) if region else self.topics
@@ -155,3 +170,39 @@ def load_foshan_corpus(export=None):
     if (snapshot / "materials.jsonl").is_file():
         return FoshanCorpus(snapshot)
     return None
+
+
+def discovery_query(query):
+    # Location and generic request words alone should never establish a match.
+    query = re.sub(r"佛山市?|(?:禅城|南海|顺德|三水|高明)区?|市本级|办理|申请|哪些|资料|材料|多久|条件|能否|咨询", " ", query)
+    query = re.sub(r"手续|要办|现在|最近|公司|今年|工作了|请问|想查|我想|怎么|可以|什么", " ", query)
+    return " ".join(t for t in tokenize(expand_query(query)) if len(t) > 1 and not t.isdigit())
+
+
+def diverse_hits(query, rows):
+    """Prefer distinct topics over many copies of the same guide."""
+    terms = set(tokenize(query))
+    if not terms:
+        return ()
+    topics, seen = {}, set()
+    for hit, labels in rows:
+        if hit.source_id in seen or not labels:
+            continue
+        title = set(tokenize(hit.title))
+        # A passing mention in another service's body or required documents
+        # is not evidence that we have a guide for the requested service.
+        shared = terms & title
+        distinctive = shared - {"遗失", "补领", "挂失", "丢了", "保险", "申领", "支付", "领取", "登记"}
+        if hit.section.startswith("申请材料") or not distinctive:
+            continue
+        if len(terms) > 1 and len(shared) < 2 and not distinctive & {"失业", "补贴", "生育"}:
+            continue
+        # Shared documents do not uniquely identify a service.
+        label = labels[0] if len(labels) == 1 else ""
+        if label == "FS-007" and not select_hits(label, [hit]):
+            continue
+        bucket = topics.setdefault(label or hit.title, [])
+        if len(bucket) < 2:
+            bucket.append(replace(hit, matter=label))
+            seen.add(hit.source_id)
+    return tuple(group[i] for i in range(2) for group in topics.values() if len(group) > i)[:6]

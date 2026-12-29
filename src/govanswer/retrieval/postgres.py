@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 from ..contracts import Evidence, Reference
+from .foshan import discovery_query, diverse_hits
 from .foshan import EXPORT_FILES, SECTIONS, FoshanCorpus, _rows, expand_query, scoped_query, select_hits
 from .knowledge import tokenize
 from .vectors import DIM, IDENTITY, MODEL, Encoder, fuse
@@ -227,6 +228,15 @@ class PostgresCorpus:
             stats["hybrid"] = bool(self.encoder and stats.get("encoder") == IDENTITY)
             return stats
 
+    def catalog(self, region):
+        with self.connection() as db:
+            rows = db.execute("""
+                SELECT DISTINCT ON (topic) topic, title FROM govanswer.sources, unnest(topics) AS topic
+                WHERE status='reference' AND (%s='' OR region_code=%s)
+                ORDER BY topic, (kind='guide') DESC, id
+            """, (region, region)).fetchall()
+        return {row["topic"]: row["title"] for row in rows}
+
     def topics_for_region(self, region):
         scope = self.stats()["scope"]
         if region:
@@ -284,14 +294,39 @@ class PostgresCorpus:
     def search(self, matter, query, region):
         return self.ranked_search(matter, query, region)[0]
 
+    def suggest_topics(self, query, region=""):
+        """Use semantic neighbours for planning only, never as cited evidence."""
+        if not self.encoder:
+            return ()
+        vector = self.encoder.query(query)
+        with self.connection() as db:
+            rows = db.execute("""
+                SELECT topic, max(1 - (v.embedding <=> %s::vector)) AS similarity
+                FROM govanswer.embeddings v JOIN govanswer.passages p ON p.id=v.passage
+                JOIN govanswer.sources s ON s.id=p.source_id CROSS JOIN unnest(s.topics) AS topic
+                WHERE s.status='reference' AND (%s='' OR s.region_code=%s)
+                AND (SELECT stats->>'encoder' FROM govanswer.snapshot WHERE singleton)=%s
+                GROUP BY topic ORDER BY similarity DESC, topic LIMIT 5
+            """, (vector, region, region, IDENTITY)).fetchall()
+        return tuple(r["topic"] for r in rows if r["similarity"] >= 0.5)
+
+    def discover(self, query, region=""):
+        return self._rank(None, query, region, "auto")[0]
+
     def ranked_search(self, matter, query, region, *, mode="auto"):
+        if not matter or not region:
+            return (), {}
+        return self._rank(matter, query, region, mode)
+
+    def _rank(self, matter, query, region, mode):
         if mode not in ("auto", "bm25", "vector", "hybrid"):
             raise ValueError("检索模式无效。")
         if mode in ("hybrid", "vector") and not self.encoder:
             raise ValueError("本地向量检索未启用。")
         query = scoped_query(query, region)
-        terms = sorted(set(tokenize(expand_query(query))))
-        if not query.strip() or not matter or not region or (not terms and not self.encoder):
+        discovery = matter is None
+        terms = sorted(set(tokenize(discovery_query(query) if discovery else expand_query(query))))
+        if not query.strip() or (not terms and (discovery or not self.encoder)):
             return (), {}
         vector = self.encoder.query(query) if self.encoder and mode != "bm25" else None
         with self.connection() as db:
@@ -304,7 +339,15 @@ class PostgresCorpus:
                         raise ValueError("向量索引已变化，请重新加载。")
                     vector = None
             lexical = []
-            if mode != "vector":
+            if discovery and mode != "vector":
+                lexical = db.execute("""
+                    SELECT passage AS id, sum(w) score, count(*) matches FROM (
+                        SELECT passage, term, max(weight) w FROM govanswer.terms
+                        WHERE (%s='' OR region=%s) AND term=ANY(%s)
+                        GROUP BY passage, term
+                    ) terms GROUP BY passage ORDER BY score DESC, passage LIMIT 100
+                """, (region, region, terms)).fetchall()
+            elif mode != "vector":
                 lexical = db.execute("""
                     SELECT passage AS id, sum(weight) score, count(*) matches FROM govanswer.terms
                     WHERE topic=%s AND region=%s AND term=ANY(%s)
@@ -316,9 +359,10 @@ class PostgresCorpus:
                     SELECT v.passage AS id, s.kind, 1 - (v.embedding <=> %s::vector) AS score
                     FROM govanswer.embeddings v JOIN govanswer.passages p ON p.id=v.passage
                     JOIN govanswer.sources s ON s.id=p.source_id
-                    WHERE s.status='reference' AND s.region_code=%s AND s.topics @> ARRAY[%s]::text[]
-                    ORDER BY score DESC,v.passage LIMIT 12
-                """, (vector, region, matter)).fetchall()
+                    WHERE s.status='reference' AND (%s='' OR s.region_code=%s)
+                    AND (%s OR s.topics @> ARRAY[%s]::text[])
+                    ORDER BY score DESC,v.passage LIMIT %s
+                """, (vector, region, region, discovery, matter, 100 if discovery else 12)).fetchall()
                 semantic = [r for r in semantic if r["score"] >= 0.5]
             # A single shared bigram is weak evidence for a long, unrelated
             # question if the semantic channel also found nothing.
@@ -328,11 +372,13 @@ class PostgresCorpus:
             if not ids:
                 return (), {}
             rows = db.execute("""
-                SELECT id,evidence FROM govanswer.passages WHERE id=ANY(%s)
-                ORDER BY array_position(%s::text[],id)
+                SELECT p.id,p.evidence,s.topics FROM govanswer.passages p
+                JOIN govanswer.sources s ON s.id=p.source_id
+                WHERE p.id=ANY(%s) AND s.status='reference'
+                ORDER BY array_position(%s::text[],p.id)
             """, (ids, ids)).fetchall()
             nodes = defaultdict(list)
-            if rows and self.has_links:
+            if rows and self.has_links and not discovery:
                 for link in db.execute("""
                     SELECT DISTINCT passage,node_id FROM govanswer.kg_links
                     WHERE matter=%s AND passage=ANY(%s)
@@ -347,6 +393,8 @@ class PostgresCorpus:
                 item["lines"] = Reference(**item["lines"])
             item.update(chunk_id=row["id"], kg_nodes=tuple(nodes[row["id"]]))
             hits.append(Evidence(**item))
+        if discovery:
+            return diverse_hits(discovery_query(query), zip(hits, (row["topics"] for row in rows))), {}
         ranks = defaultdict(dict)
         for name, ranking in (("bm25", lexical), ("cosine", semantic)):
             for rank, row in enumerate(ranking, 1):
