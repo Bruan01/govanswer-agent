@@ -53,7 +53,7 @@ curl http://127.0.0.1:8000/api/chat \
 
 ### ReAct 执行与实时轨迹
 
-`src/govanswer/app/react_agent.py` 在每轮中向模型提供以下工具，由模型返回 `tool_calls` 选择下一步；工具结果作为 `role=tool` 返回给模型，直到模型回答或达到步骤/调用上限：
+`src/govanswer/app/react_agent.py` 每一步只向模型提供当前可用的工具。工具结果可供模型发起下一次调用。取得本轮所需结果后，由程序生成答复。
 
 | 工具 | 当前实现 |
 | --- | --- |

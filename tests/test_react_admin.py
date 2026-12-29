@@ -45,7 +45,8 @@ class FakeProvider:
         elif understanding["status"] == "ok" and "retrieve_evidence" not in observations:
             name = "retrieve_evidence"
         else:
-            return {"role": "assistant", "content": "测试用模型文本。", "tool_calls": []}, {"total_tokens": 20}
+            raise AssertionError("不应在必要工具已完成后继续调用模型。")
+        assert [tool["function"]["name"] for tool in tools] == [name]
         return {"role": "assistant", "content": None, "tool_calls": [
             {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
         ]}, {"total_tokens": 10}
@@ -74,7 +75,7 @@ class ReactTests(unittest.TestCase):
             Session(), "失业保险金能网上办吗？", configured(), lambda name, value: events.append((name, copy.deepcopy(value))),
         )
         self.assertEqual(result["generation"]["mode"], "react")
-        self.assertEqual(result["generation"]["usage"]["total_tokens"], 50)
+        self.assertEqual(result["generation"]["usage"]["total_tokens"], 30)
         self.assertEqual([row["tool"] for row in result["trace"]],
                          ["understand_question", "evaluate_case", "retrieve_evidence"])
         self.assertEqual([value["tool"] for name, value in events if name == "tool_start"],
@@ -121,8 +122,7 @@ class ReactTests(unittest.TestCase):
         class IncorrectProvider(FakeProvider):
             def step(self, config, messages, tools):
                 message, usage = super().step(config, messages, tools)
-                if not message["tool_calls"]:
-                    message["content"] = "只接受窗口办理。[E1]"
+                message["content"] = "只接受窗口办理。[E1]"
                 return message, usage
 
         agent = ReactAgent(create_pilot_workflow(), IncorrectProvider())
