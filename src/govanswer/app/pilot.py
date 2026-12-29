@@ -63,9 +63,15 @@ def _question(case: Case, result) -> Optional[Question]:
     missing = {row["field"]: row for row in result["missing_facts"]}
     for field, prompt in QUESTIONS.items():
         if field in missing:
+            if field == "involuntary_job_loss":
+                if case.clarification == "options":
+                    prompt = "还需要分清离职原因。是您主动辞职、合同到期，还是单位提出解除劳动关系？"
+                elif case.clarification == "expiry":
+                    prompt = "合同到期后，是单位决定不续签，还是您自己决定不续签？"
             if field == "application_actor" and case.matter == BIRTH:
                 prompt = "由孩子母亲本人申领、父亲申领，还是由其他人代领？"
-            return Question(field, prompt, _references(case, (missing[field],)))
+            nodes = tuple("COND-" + rule for rule in missing[field]["affects"] if rule.startswith("FS-"))
+            return Question(field, prompt, _references(case, (missing[field],)), nodes)
     return None
 
 
@@ -85,7 +91,8 @@ def _eligibility(case: Case, result) -> Assessment:
         text = "按您提供的情况，不符合这份指南列出的受理情形。请向办理窗口确认适用的申请路径。"
         if case.matter == EMPLOYMENT:
             text = "按您提供的情况，以下条件不满足：" + "、".join(row["name"] for row in conditions) + "。"
-    return Assessment((Statement(text, _references(case, conditions)),), eligible=eligible == "met")
+    nodes = tuple("COND-" + row["id"] for row in conditions)
+    return Assessment((Statement(text, _references(case, conditions), nodes),), eligible=eligible == "met")
 
 
 def _guide_statement(case: Case, row) -> Statement:
@@ -113,21 +120,22 @@ def _material_statement(case: Case, row) -> Statement:
             text = "机构内出生、母亲信息无法核实且由父亲申领时，需提交父子亲子鉴定证明。"
         else:
             text = "助产机构外出生需提供亲子鉴定证明。"
-    return Statement(text, _references(case, (row,)))
+    return Statement(text, _references(case, (row,)), (row["id"],))
 
 
 def _materials(case: Case, result) -> Assessment:
     rows = result["materials"]
     statements = [_material_statement(case, row) for row in rows if row["state"] == "required"]
     excluded = [row for row in rows if row["state"] == "not_required"]
+    excluded_nodes = tuple(row["id"] for row in excluded)
     if case.goal == "delegate_materials" and excluded:
-        statements.append(Statement("本人办理时，委托书、代办人身份证明和承诺书不适用。", _references(case, excluded)))
+        statements.append(Statement("本人办理时，委托书、代办人身份证明和承诺书不适用。", _references(case, excluded), excluded_nodes))
     if case.goal == "payment" and excluded:
         statements.append(Statement("按您说的社保卡状态，未触发补交本人银行存折或借记卡的情形。",
-                                    _references(case, excluded)))
+                                    _references(case, excluded), excluded_nodes))
     if case.goal == "paternity" and excluded:
         statements.append(Statement("按目前提供的情况，未触发这份指南列明的亲子鉴定证明情形。",
-                                    _references(case, excluded)))
+                                    _references(case, excluded), excluded_nodes))
 
     question = _question(case, result)
     gaps = result["knowledge_gaps"]

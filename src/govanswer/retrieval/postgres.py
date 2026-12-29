@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS govanswer.passages (
   id text PRIMARY KEY, source_id text NOT NULL REFERENCES govanswer.sources,
   ordinal int NOT NULL, evidence jsonb NOT NULL, UNIQUE(source_id,ordinal)
 );
+CREATE TABLE IF NOT EXISTS govanswer.kg_links (
+  node_id text NOT NULL, evidence_no int NOT NULL, matter text NOT NULL, version text NOT NULL,
+  field text NOT NULL, passage text NOT NULL REFERENCES govanswer.passages, locator text,
+  PRIMARY KEY(node_id,evidence_no)
+);
+CREATE INDEX IF NOT EXISTS kg_passage ON govanswer.kg_links(passage,node_id);
+CREATE INDEX IF NOT EXISTS kg_locator ON govanswer.kg_links(locator) WHERE locator IS NOT NULL;
 CREATE TABLE IF NOT EXISTS govanswer.terms (
   topic text NOT NULL, region text NOT NULL, term text NOT NULL,
   passage text NOT NULL REFERENCES govanswer.passages, weight double precision NOT NULL,
@@ -49,6 +56,41 @@ CREATE TABLE IF NOT EXISTS govanswer.snapshot (
   singleton boolean PRIMARY KEY CHECK(singleton), stats jsonb NOT NULL
 );
 """
+
+
+def _write_links(cur):
+    from ..kg.links import build_links, link_revision
+
+    cur.execute("""
+        SELECT unnest(s.topics),s.region_code,s.kind,p.id,p.evidence
+        FROM govanswer.sources s JOIN govanswer.passages p ON p.source_id=s.id
+        WHERE s.status='reference' AND s.kind IN ('guide','material')
+          AND s.region_code='440607' AND s.id=p.evidence->>'source_id'
+          AND s.metadata->>'version'=p.evidence->>'version'
+          AND s.metadata->>'url'=p.evidence->>'url'
+    """)
+    links = list(build_links(cur))
+    with cur.copy("COPY govanswer.kg_links FROM STDIN") as copy:
+        for link in links:
+            copy.write_row(link)
+    return dict(links=len(links), linked_nodes=len({row[0] for row in links}),
+                linked_chunks=len({row[5] for row in links}), graph_revision=link_revision())
+
+
+def refresh_links(dsn):
+    """Upgrade existing snapshots in place without replacing their indexed sources."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(4816123)")
+        cur.execute(DDL)
+        cur.execute("DELETE FROM govanswer.kg_links")
+        stats = _write_links(cur)
+        cur.execute("UPDATE govanswer.snapshot SET stats=stats || %s WHERE singleton", (Jsonb(stats),))
+        if cur.rowcount != 1:
+            raise ValueError("请先导入 RAG 快照。")
+    return stats
 
 
 def import_snapshot(dsn, directory):
@@ -75,7 +117,7 @@ def import_snapshot(dsn, directory):
     with psycopg.connect(dsn, connect_timeout=5) as conn, conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(4816123)")
         cur.execute(DDL)
-        for table in ("terms", "passages", "sources", "snapshot"):
+        for table in ("kg_links", "terms", "passages", "sources", "snapshot"):
             cur.execute("DELETE FROM govanswer." + table)
         with cur.copy("COPY govanswer.sources FROM STDIN") as copy:
             for row in _rows(directory):
@@ -110,7 +152,8 @@ def import_snapshot(dsn, directory):
                     for term, n in freq.items():
                         copy.write_row((topic, region, term, doc.id, index.weight(term, n, length)))
         stats = dict(total=sum(kinds.values()), indexed=len(counts), chunks=len(corpus.evidence),
-                     kinds=kinds, statuses=statuses, scope=scope)
+                     kinds=kinds, statuses=statuses, scope=scope,
+                     **_write_links(cur))
         cur.execute("INSERT INTO govanswer.snapshot VALUES(true,%s)", (Jsonb(stats),))
         cur.execute("ANALYZE govanswer.terms; ANALYZE govanswer.sources; ANALYZE govanswer.passages")
     return stats
@@ -126,7 +169,11 @@ class PostgresCorpus:
                                    kwargs={"row_factory": dict_row, "connect_timeout": 3,
                                            "options": "-c statement_timeout=4000 -c default_transaction_read_only=on"})
         try:
-            self.record_count = self.stats()["indexed"]
+            from ..kg.links import link_revision
+            self.revision = link_revision()
+            stats = self.stats()
+            self.record_count = stats["indexed"]
+            self.has_links = stats.get("graph_revision") == self.revision
         except Exception:
             self.close()
             raise
@@ -147,7 +194,11 @@ class PostgresCorpus:
             row = db.execute("SELECT stats FROM govanswer.snapshot WHERE singleton").fetchone()
             if not row:
                 raise OSError("请先导入 RAG 数据。")
-            return row["stats"]
+            stats = row["stats"]
+            if stats.get("graph_revision") != self.revision:
+                for name in ("links", "linked_nodes", "linked_chunks"):
+                    stats.pop(name, None)
+            return stats
 
     def topics_for_region(self, region):
         scope = self.stats()["scope"]
@@ -158,22 +209,77 @@ class PostgresCorpus:
     def covers(self, matter):
         return matter in self.topics_for_region("")
 
+    def links(self, *, node=None, ordinal=None, passage=None, locators=()):
+        """Only expose links validated against the graph used by this process."""
+        if not self.has_links:
+            return []
+        if node:
+            clause, args = "l.node_id=%s AND l.evidence_no=%s", (node, ordinal)
+        elif passage:
+            clause, args = "l.passage=%s", (passage,)
+        elif locators:
+            clause, args = "l.locator=ANY(%s)", (list(locators),)
+        else:
+            return []
+        with self.connection() as db:
+            return db.execute("""
+                SELECT l.*,p.ordinal AS page,p.source_id,s.title FROM govanswer.kg_links l
+                JOIN govanswer.passages p ON p.id=l.passage
+                JOIN govanswer.sources s ON s.id=p.source_id
+                WHERE s.status='reference' AND
+                (SELECT stats->>'graph_revision' FROM govanswer.snapshot WHERE singleton)=%s
+                AND """ + clause + " ORDER BY l.node_id,l.evidence_no", (self.revision, *args)).fetchall()
+
+    def annotate(self, evidence, nodes=None):
+        """Retain exact pinned quotes. An unmatched reference never borrows a nearby hit."""
+        from .guides import load_pilot_guides, source_at
+
+        lookup = defaultdict(list)
+        for link in self.links(locators=[hit.source_id for hit in evidence if hit.source_id]):
+            lookup[link["locator"]].append(link)
+        result = []
+        for hit in evidence:
+            guide = load_pilot_guides().get(hit.matter)
+            pinned = source_at(guide, hit.lines.start, hit.lines.end) if guide and hit.lines else None
+            if not pinned or (hit.source_id, hit.version, hit.text, hit.url, hit.region) != (
+                    pinned["source_id"], pinned["guide_version"], pinned["text"], pinned["url"], guide["region"]):
+                result.append(hit)
+                continue
+            rows = lookup[hit.source_id]
+            if nodes is not None:
+                rows = [row for row in rows if row["node_id"] in nodes.get(hit.lines, ())]
+            passages = {row["passage"] for row in rows}
+            if len(passages) == 1:
+                hit = replace(hit, chunk_id=passages.pop(), kg_nodes=tuple(sorted({r["node_id"] for r in rows})))
+            result.append(hit)
+        return tuple(result)
+
     def search(self, matter, query, region):
         terms = sorted(set(tokenize(expand_query(query))))
         with self.connection() as db:
             rows = db.execute("""
-                SELECT p.evidence FROM (
+                SELECT p.id,p.evidence FROM (
                   SELECT passage, sum(weight) score FROM govanswer.terms
                   WHERE topic=%s AND region=%s AND term=ANY(%s)
                   GROUP BY passage ORDER BY score DESC, passage LIMIT 12
                 ) ranked JOIN govanswer.passages p ON ranked.passage=p.id
                 ORDER BY ranked.score DESC,p.id
             """, (matter, region, terms)).fetchall()
+            nodes = defaultdict(list)
+            if rows and self.has_links:
+                for link in db.execute("""
+                    SELECT DISTINCT passage,node_id FROM govanswer.kg_links
+                    WHERE matter=%s AND passage=ANY(%s)
+                    AND (SELECT stats->>'graph_revision' FROM govanswer.snapshot WHERE singleton)=%s
+                    ORDER BY passage,node_id
+                """, (matter, [row["id"] for row in rows], self.revision)):
+                    nodes[link["passage"]].append(link["node_id"])
         hits = []
         for row in rows:
             item = row["evidence"]
             if item["lines"]:
                 item["lines"] = Reference(**item["lines"])
+            item.update(chunk_id=row["id"], kg_nodes=tuple(nodes[row["id"]]))
             hits.append(Evidence(**item))
         return select_hits(matter, hits)
 
@@ -199,7 +305,7 @@ class PostgresCorpus:
             return db.execute("""
                 SELECT s.id,kind,title,region,topics,status,chunks,verified,metadata,
                   substring(body FROM %s FOR 1200) AS preview,length(body) AS size,
-                  ceil(length(body)/1200.0)::int AS pages,p.evidence
+                  ceil(length(body)/1200.0)::int AS pages,p.id AS passage,p.evidence
                 FROM govanswer.sources s LEFT JOIN govanswer.passages p
                 ON p.source_id=s.id AND p.ordinal=%s WHERE s.id=%s
             """, (1 + (body_page-1)*1200, page, key)).fetchone()

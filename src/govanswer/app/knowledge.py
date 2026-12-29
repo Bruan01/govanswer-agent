@@ -30,6 +30,8 @@ def knowledge_view(path, query, corpus):
     if path == "kg/node":
         result = explorer().neighbors(field("id", length=256), field("relation", RELATIONS),
                                       page, number("limit", 6, 12), number("evidence", 1))
+        if result and isinstance(corpus, PostgresCorpus):
+            result["links"] = corpus.links(node=result["node"]["id"], ordinal=number("evidence", 1))
     elif path in ("rag", "rag/stats", "rag/source"):
         if not isinstance(corpus, PostgresCorpus):
             raise RequestError(503, "当前使用本地文件。请配置 PostgreSQL，运行 govanswer rag-import 并重启服务。")
@@ -42,6 +44,10 @@ def knowledge_view(path, query, corpus):
                                status=field("status", ("reference", "event_specific", "hold", "metadata")),
                                limit=number("limit", 20, 50))
         result = corpus.detail(field("id", length=256), page, number("body", 1))
+        if result:
+            result["links"] = corpus.links(passage=result["passage"])
+            for link in result["links"]:
+                link["node"] = explorer().brief(link["node_id"])
     else:
         raise RequestError(404, "不存在的知识库视图。")
     if result is None:

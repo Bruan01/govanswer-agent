@@ -91,7 +91,7 @@ class FoshanCorpus:
                 lines = Reference(chunk["line_start"], chunk["line_end"]) if row["kind"] == "article" else None
                 self.evidence[chunk_id] = Evidence(
                     "", version, row["url"], section, lines, chunk["text"],
-                    title=row["title"], region=row["region"], source_id=row["id"],
+                    title=row["title"], region=row["region"], source_id=row["id"], chunk_id=chunk_id,
                 )
                 doc = Document(chunk_id, row["title"], chunk["text"])
                 for topic in topics:

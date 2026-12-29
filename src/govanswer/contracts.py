@@ -36,6 +36,8 @@ class Evidence:
     title: str = ""
     region: str = ""
     source_id: str = ""
+    chunk_id: str = ""
+    kg_nodes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -45,3 +47,4 @@ class Case:
     goal: str = "eligibility"
     facts: Mapping[str, Fact] = field(default_factory=dict)
     pending: Optional[str] = None
+    clarification: str = ""  # dialogue progress, never sent as a fact to the graph

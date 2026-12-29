@@ -89,6 +89,39 @@ class ReactTests(unittest.TestCase):
         self.assertIn("网上办理", result["reply"])
         self.assertIn("[E1]", result["reply"])
 
+    def test_job_loss_clarifies_without_inventing_a_fact_or_repeating(self):
+        agent = ReactAgent(create_pilot_workflow(), FakeProvider())
+        for config in (configured(), DEFAULT_CONFIG):
+            def ask(previous, text):
+                return agent.run(decode_state(previous["runtime_state"]) if previous else Session(), text, config)
+            first = ask(None, "最近没工作了，能领失业保险金吗？")
+            vague = ask(first, "正常结束的")
+            self.assertNotIn("怎么结束", vague["reply"])
+            self.assertIn("主动辞职", vague["reply"])
+            self.assertNotIn("involuntary_job_loss", vague["case"]["facts"])
+            self.assertEqual(vague["sources"][0]["lines"]["start"], 19)
+            self.assertEqual(ask(vague, "正常结束的")["action"], "partial")
+            expiry = ask(vague, "合同到期了")
+            self.assertIn("不续签", expiry["reply"])
+            self.assertFalse(expiry["case"]["facts"])
+            for denied in ("不是公司不续签", "公司没有辞退我", "我没被公司辞退", "我没有被公司裁员"):
+                self.assertNotIn("involuntary_job_loss", ask(vague, denied)["case"]["facts"])
+            self.assertEqual(ask(vague, "第二种")["case"]["clarification"], "expiry")
+            self.assertEqual(ask(vague, "合同到期，没续签")["case"]["clarification"], "expiry")
+            self.assertEqual(ask(expiry, "公司")["case"]["pending"], "insurance_months")
+            self.assertIs(ask(expiry, "我自己")["case"]["facts"]["involuntary_job_loss"], False)
+            self.assertIs(ask(expiry, "第一种")["case"]["facts"]["involuntary_job_loss"], True)
+            self.assertIs(ask(vague, "第一种")["case"]["facts"]["involuntary_job_loss"], False)
+            self.assertEqual(ask(expiry, "不知道")["decision"]["reason"], "user_unknown")
+            advanced = ask(expiry, "公司提出的")
+            self.assertIs(advanced["case"]["facts"]["involuntary_job_loss"], True)
+            self.assertEqual(advanced["case"]["pending"], "insurance_months")
+            self.assertFalse(advanced["case"]["clarification"])
+            self.assertIs(ask(vague, "自己提的")["case"]["facts"]["involuntary_job_loss"], False)
+            self.assertNotIn("involuntary_job_loss", ask(vague, "不是我主动辞职")["case"]["facts"])
+            self.assertIs(ask(advanced, "自己提的")["case"]["facts"]["involuntary_job_loss"], True)
+            self.assertEqual(ask(vague, "你好")["action"], "answer")
+
     def test_social_turns_and_missing_matter_do_not_enter_business_tools(self):
         workflow = create_pilot_workflow()
         agent = ReactAgent(workflow, FakeProvider())

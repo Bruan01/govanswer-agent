@@ -8,7 +8,7 @@ import sys
 
 from .app.agent import GovAgent
 from .retrieval.foshan import load_foshan_corpus
-from .retrieval.postgres import PostgresCorpus, connection_string, import_snapshot
+from .retrieval.postgres import PostgresCorpus, connection_string, import_snapshot, refresh_links
 from .retrieval.knowledge import Index, load_documents
 from .app.pilot import create_pilot_workflow
 from .app.workflow import Session
@@ -104,6 +104,8 @@ def main() -> None:
     ingest = commands.add_parser("rag-import", help="将完整导出导入 PostgreSQL，替换现有 RAG 快照")
     ingest.add_argument("--data-dir", default="var")
     ingest.add_argument("--foshan-export", default="var/foshan/export")
+    link = commands.add_parser("rag-link", help="仅更新现有 PostgreSQL 快照与图谱的原文关联")
+    link.add_argument("--data-dir", default="var")
     kg = commands.add_parser(
         "kg", help="政务知识图谱：构建、查询与条件判断",
         description="政务知识图谱（12 份指南）。子命令：build / list / show / facts / query / diff。",
@@ -113,13 +115,14 @@ def main() -> None:
     kg.add_argument("kg_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        if args.command == "rag-import":
+        if args.command in ("rag-import", "rag-link"):
             dsn = connection_string(args.data_dir)
             if not dsn:
                 parser.error("请先配置 GOVANSWER_RAG_DSN 或本地 PostgreSQL。")
             import psycopg
             try:
-                print(json.dumps(import_snapshot(dsn, args.foshan_export), ensure_ascii=False))
+                stats = refresh_links(dsn) if args.command == "rag-link" else import_snapshot(dsn, args.foshan_export)
+                print(json.dumps(stats, ensure_ascii=False))
             except psycopg.Error as exc:
                 parser.error(f"PostgreSQL 导入失败（{exc.sqlstate or type(exc).__name__}），请检查服务、权限和数据。")
             return

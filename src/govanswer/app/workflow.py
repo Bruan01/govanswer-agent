@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Optional
 
 from ..contracts import Case, Evidence, Interpretation, Reference
+from ..interpretation.dialogue import job_loss_followup
 from ..interpretation.interpreter import MATTER_TITLES
 from ..retrieval.foshan import district_name
 from ..retrieval.guides import REGION_CODE
@@ -13,6 +14,7 @@ from ..retrieval.guides import REGION_CODE
 class Statement:
     text: str
     references: tuple[Reference, ...]
+    node_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,7 @@ class Question:
     field: str
     text: str
     references: tuple[Reference, ...]
+    node_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,23 @@ def social_reply(state: Session, act: str) -> Turn:
     return Turn(state, "answer", reply, decision=Decision("social", "回应问候或致谢。"))
 
 
+def update_case(case, parsed, prior, text):
+    facts = dict(case.facts)
+    updates = dict(prior.facts) if prior else {}
+    updates.update(parsed.facts)
+    for name, value in updates.items():
+        if value is None:
+            facts.pop(name, None)
+        else:
+            facts[name] = value
+    return replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal,
+                   clarification=job_loss_followup(case, parsed, text))
+
+
+def pending_case(case, pending):
+    return replace(case, pending=pending, clarification=case.clarification if case.pending == pending else "")
+
+
 class Workflow:
     def __init__(
         self,
@@ -106,6 +126,20 @@ class Workflow:
         self.evaluate_case = evaluate_case
         self.retrieve_evidence = retrieve_evidence
         self.interpret_pending = interpret_pending
+
+    def evidence_for(self, case, query, assessment, corpus=None):
+        hits = self.retrieve_evidence(case.matter, self.supported[case.matter], query,
+                                      tuple(sorted(assessment.references)))
+        if hits and hasattr(corpus, "annotate"):
+            claims = list(assessment.statements)
+            if assessment.question:
+                claims.append(assessment.question)
+            nodes = {}
+            for claim in claims:
+                for ref in claim.references:
+                    nodes.setdefault(ref, set()).update(claim.node_ids)
+            return corpus.annotate(hits, nodes)
+        return hits
 
     def describe_capabilities(self, state: Session, reference_topics=(), *, region="", summarize=False) -> Turn:
         titles = {**MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
@@ -141,7 +175,7 @@ class Workflow:
         active = state.cases.get(state.active) if state.active else None
         return self.interpret_turn(text, active)
 
-    def handle_turn(self, state: Session, text: str) -> Turn:
+    def handle_turn(self, state: Session, text: str, *, corpus=None) -> Turn:
         if not isinstance(text, str) or not text.strip() or len(text) > 1000:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
@@ -187,21 +221,13 @@ class Workflow:
         prior = None
         if state.ambiguous_text and matter in state.ambiguous_candidates:
             prior = self.interpret_turn(state.ambiguous_text, case)
-        facts = dict(case.facts)
-        updates = dict(prior.facts) if prior else {}
-        updates.update(parsed.facts)
-        for name, value in updates.items():
-            if value is None:
-                facts.pop(name, None)
-            else:
-                facts[name] = value
-        updated = replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal)
+        updated = update_case(case, parsed, prior, text)
         assessment = self.evaluate_case(updated)
         question = assessment.question
 
         references = assessment.references
         version = self.supported[matter]
-        evidence = self.retrieve_evidence(matter, version, parsed.query or text, tuple(sorted(references)))
+        evidence = self.evidence_for(updated, parsed.query or text, assessment, corpus)
         sourced = {
             item.lines: item for item in evidence
             if item.matter == matter and item.version == version and item.url and item.text.strip()
@@ -213,7 +239,7 @@ class Workflow:
         )
         pending = question.field if question_supported and not missing_references else None
         cases = dict(state.cases)
-        cases[key] = replace(updated, pending=pending)
+        cases[key] = pending_case(updated, pending)
         next_state = Session(cases, key, preferred_region=state.preferred_region)
         reply = [
             statement.text for statement in assessment.statements
@@ -227,7 +253,8 @@ class Workflow:
             reply.append(unresolved)
 
         missing_fields = (question.field,) if question else ()
-        user_unknown = bool(question and parsed.cannot_confirm and case.pending == question.field)
+        user_unknown = bool(question and (parsed.cannot_confirm or updated.clarification == "defer")
+                            and case.pending == question.field)
         if question_supported and not user_unknown and not missing_references and not unsupported_statements:
             reply.append(question.text)
             return Turn(

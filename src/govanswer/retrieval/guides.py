@@ -75,6 +75,8 @@ class PilotEvidence:
         })
         return tuple(
             Evidence(matter, version, item["url"], item["section"],
-                     Reference(item["line_start"], item["line_end"]), item["text"])
+                     Reference(item["line_start"], item["line_end"]), item["text"],
+                     title=load_pilot_guides()[matter]["title"], region=load_pilot_guides()[matter]["region"],
+                     source_id=item["source_id"])
             for item in result["evidence"]
         )

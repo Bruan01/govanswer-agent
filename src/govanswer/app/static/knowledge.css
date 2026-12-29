@@ -80,3 +80,7 @@
   .kb-bar { padding:10px; }
   .kb-info,#kb-detail { padding:14px; }
 }
+
+.kb-links { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0; padding:12px; background:#f6f8f4; border-radius:8px; }
+.kb-links small { flex-basis:100%; overflow-wrap:anywhere; }
+.kb-links button { white-space:normal; overflow-wrap:anywhere; text-align:left; color:#385c40; padding:7px 10px; }

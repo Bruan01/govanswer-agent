@@ -130,12 +130,19 @@ function sourceDialog(source) {
   const header = node('div', 'dialog-header');
   const close = node('button', 'icon-button');
   close.setAttribute('aria-label', '关闭来源'); close.append(icon('close'));
-  header.append(node('h2', '', source.source_id ? '资料来源' : '指南原文'), close);
+  header.append(node('h2', '', source.source_id && !source.source_id.includes('@') ? '资料来源' : '指南原文'), close);
   const location = source.lines ? `第 ${source.lines.start}–${source.lines.end} 行` : '';
   const description = [source.title || titles[source.matter] || source.matter, source.region,
     source.version && `版本 ${source.version}`, source.section, location].filter(Boolean).join(' · ');
   dialog.append(header, node('p', 'source-meta', description),
     node('div', 'source-text', source.text));
+  if (source.chunk_id && source.kg_nodes?.length) {
+    const links = node('details', 'source-meta');
+    links.append(node('summary', '', '查看图谱与检索片段关联'),
+      node('p', '', '来源编号 ' + source.source_id), node('p', '', '检索片段 ' + source.chunk_id),
+      node('p', '', '关联节点 ' + source.kg_nodes.join('、')));
+    dialog.append(links);
+  }
   try {
     const url = new URL(source.url);
     if (url.protocol === 'https:') {

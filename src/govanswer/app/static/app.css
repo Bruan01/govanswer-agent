@@ -1005,3 +1005,6 @@ textarea:focus-visible {
 .trace-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; background: #f7f9f3; border: 1px solid #edf0e7; border-radius: 7px; padding: 12px; font: 10px/1.8 ui-monospace, monospace; }
 .generation-label { font-size: 9px; color: #a0aa94; margin-left: 5px; }
 @media (max-width: 720px) { .execution, .trace-detail { margin-left: 0; } }
+
+details.source-meta { overflow-wrap:anywhere; }
+details.source-meta summary { cursor:pointer; }
