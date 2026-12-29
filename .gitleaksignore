@@ -1,0 +1,2 @@
+# SHA-256 of the pinned BGE tokenizer.json, verified against the local model file.
+4f17f5e46b2ea9c2d341c671ec042c796deac6a3:src/govanswer/retrieval/vectors.py:generic-api-key:13
