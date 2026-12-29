@@ -34,20 +34,25 @@ class FakeProvider:
         if not config["api_key"] or not config["model"]:
             raise ProviderError("请先配置 API Key 和模型。")
         self.calls += 1
-        observations = {msg["tool_call_id"]: json.loads(msg["content"]) for msg in messages if msg["role"] == "tool"}
-        understanding = observations.get("understand_question")
-        if not understanding:
-            name = "understand_question"
-        elif understanding["status"] == "lookup" and "search_foshan" not in observations:
-            name = "search_foshan"
-        elif understanding["status"] == "ok" and "evaluate_case" not in observations:
-            name = "evaluate_case"
-        elif understanding["status"] == "ok" and "retrieve_evidence" not in observations:
-            name = "retrieve_evidence"
-        else:
-            raise AssertionError("不应在必要工具已完成后继续调用模型。")
-        assert [tool["function"]["name"] for tool in tools] == [name]
-        return {"role": "assistant", "content": None, "tool_calls": [
+        assert {tool["function"]["name"] for tool in tools} == {"list_services", "check_case", "search_foshan"}
+        last = messages[-1]
+        if last["role"] == "tool":
+            observation = json.loads(last["content"])
+            if "当前目录" in observation:
+                reply = json.dumps({"intro": "我可以帮您查询。", "items": list(observation["当前目录"]["topics"])})
+            elif "sources" in observation:
+                reply = observation["sources"]["E1"]["原文"] + " [E1]"
+            else:
+                reply = "明白了。\n{{核验结果}}"
+            return {"content": reply}, {"total_tokens": 10}
+        text = last["content"]
+        if text in ("您好！", "谢谢！", "你是谁？"):
+            return {"content": {"您好！": "您好，您想办理什么事项？", "谢谢！": "不客气！",
+                                "你是谁？": "我是 GovAnswer。"}[text]}, {"total_tokens": 10}
+        name = "list_services" if text in {
+            "我可以做什么？", "我能做什么？", "只有这两种吗？", "只有这三种吗？", "我在南海区",
+        } else "check_case"
+        return {"tool_calls": [
             {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
         ]}, {"total_tokens": 10}
 
@@ -75,7 +80,7 @@ class ReactTests(unittest.TestCase):
             Session(), "失业保险金能网上办吗？", configured(), lambda name, value: events.append((name, copy.deepcopy(value))),
         )
         self.assertEqual(result["generation"]["mode"], "react")
-        self.assertEqual(result["generation"]["usage"]["total_tokens"], 30)
+        self.assertEqual(result["generation"]["usage"]["total_tokens"], 20)
         self.assertEqual([row["tool"] for row in result["trace"]],
                          ["understand_question", "evaluate_case", "retrieve_evidence"])
         self.assertEqual([value["tool"] for name, value in events if name == "tool_start"],
@@ -95,7 +100,7 @@ class ReactTests(unittest.TestCase):
                 self.assertIsNone(greeting["case"])
                 self.assertFalse(greeting["sources"])
                 if config["api_key"]:
-                    self.assertEqual([row["tool"] for row in greeting["trace"]], ["understand_question"])
+                    self.assertEqual([row["tool"] for row in greeting["trace"]], [])
                 no_matter = agent.run(Session(), "我想咨询一下", config)
                 self.assertEqual(no_matter["action"], "clarify_matter")
                 request = agent.run(Session(), "你好，失业保险金能申请吗？", config)
@@ -108,6 +113,75 @@ class ReactTests(unittest.TestCase):
                 self.assertEqual(unsupported["action"], "unsupported")
 
         self.assertEqual(workflow.handle_turn(Session(), "你好").decision.reason, "social")
+
+    def test_capability_questions_use_the_loaded_service_catalog(self):
+        workflow = create_pilot_workflow()
+        with TemporaryDirectory() as directory:
+            row = {"id": "card", "kind": "faq", "topic_ids": ["FS-003"], "region_code": "440607",
+                   "region": "佛山市三水区", "url": "https://example.org/card", "usage": "reference",
+                   "title": "社保卡补领", "text": "三水区社保卡补领参考资料。"}
+            Path(directory, "faqs.jsonl").write_text(json.dumps(row), encoding="utf-8")
+            agent = ReactAgent(workflow, FakeProvider(), FoshanCorpus(directory))
+            for config in (configured(), DEFAULT_CONFIG):
+                with self.subTest(react=bool(config["api_key"])):
+                    first = agent.run(Session(), "我可以做什么？", config)
+                    follow_up = agent.run(decode_state(first["runtime_state"]), "只有这三种吗？", config)
+                    for result in (first, follow_up):
+                        self.assertEqual(result["decision"]["reason"], "capabilities")
+                        self.assertIn("失业保险金申领", result["reply"])
+                        self.assertIn("社会保障卡补领", result["reply"])
+                        self.assertNotIn("生育津贴", result["reply"])
+                        self.assertEqual(result["sources"], [])
+                        if config["api_key"]:
+                            self.assertEqual([row["tool"] for row in result["trace"]], ["list_services"])
+
+        vague = workflow.handle_turn(Session(), "我想咨询一下")
+        self.assertEqual(vague.action, "clarify_matter")
+        request = workflow.handle_turn(Session(), "你好，失业保险金怎么办？")
+        self.assertEqual(request.case.matter, "FS-001")
+        short = workflow.handle_turn(request.state, "只有这三种吗？")
+        self.assertEqual(short.case.matter, "FS-001")
+        self.assertEqual(short.decision.reason, "missing_facts")
+
+    def test_district_given_before_a_matter_survives_scope_and_identity_questions(self):
+        with TemporaryDirectory() as directory:
+            source = {"kind": "faq", "region_code": "440605", "region": "佛山市南海区",
+                      "url": "https://example.org/guide", "usage": "reference"}
+            rows = [
+                {**source, "id": "replacement", "topic_ids": ["FS-007"],
+                 "title": "南海出生医学证明补发", "text": "南海区出生医学证明补发材料。"},
+                {**source, "id": "another-district", "topic_ids": ["FS-009"],
+                 "region_code": "440606", "region": "佛山市顺德区",
+                 "title": "顺德生育津贴", "text": "顺德区生育津贴资料。"},
+            ]
+            Path(directory, "faqs.jsonl").write_text(
+                "\n".join(json.dumps(row, ensure_ascii=False) for row in rows),
+                encoding="utf-8",
+            )
+            agent = ReactAgent(create_pilot_workflow(), FakeProvider(), FoshanCorpus(directory))
+            for config in (configured(), DEFAULT_CONFIG):
+                with self.subTest(react=bool(config["api_key"])):
+                    state = Session()
+                    for message, reason in (
+                        ("我能做什么？", "capabilities"),
+                        ("我在南海区", "capabilities"),
+                        ("只有这两种吗？", "capabilities"),
+                        ("你是谁？", "identity"),
+                        ("出生证明丢了怎么补发？", "guide_reference"),
+                    ):
+                        result = agent.run(state, message, config)
+                        state = decode_state(result["runtime_state"])
+                        self.assertEqual(result["decision"]["reason"], reason)
+                        if message != "我能做什么？":
+                            self.assertEqual(state.preferred_region, "440605")
+                        if message in ("我在南海区", "只有这两种吗？"):
+                            self.assertIn("南海区", result["reply"])
+                            self.assertIn("出生医学证明》补发", result["reply"])
+                            self.assertNotIn("三水区", result["reply"])
+                            self.assertNotIn("顺德生育津贴", result["reply"])
+                    self.assertEqual([hit["region"] for hit in result["sources"]], ["佛山市南海区"])
+                    new_chat = agent.run(Session(), "出生证明丢了怎么补发？", config)
+                    self.assertEqual(new_chat["decision"]["reason"], "region_unclear")
 
     def test_missing_credentials_fall_back_without_a_network_request(self):
         with patch("govanswer.app.provider.build_opener") as opener:
@@ -208,12 +282,10 @@ class ReactTests(unittest.TestCase):
             self.assertEqual(pilot["case"]["pending"], "insurance_months")
             self.assertEqual(pilot["trace"][1]["tool"], "evaluate_case")
 
-    def test_model_stopping_before_evidence_uses_local_fallback(self):
+    def test_model_stopping_before_business_tools_uses_local_fallback(self):
         class StopsEarly(FakeProvider):
             def step(self, config, messages, tools):
-                if sum(message["role"] == "tool" for message in messages) == 2:
-                    return {"content": "请到窗口办理。", "tool_calls": []}, {}
-                return super().step(config, messages, tools)
+                return {"content": "请到窗口办理。", "tool_calls": []}, {}
 
         result = ReactAgent(create_pilot_workflow(), StopsEarly()).run(
             Session(), "失业保险金能网上办吗？", configured(),
@@ -221,7 +293,7 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(result["generation"]["mode"], "fallback")
         self.assertEqual(result["action"], "answer")
         self.assertTrue(result["sources"])
-        self.assertEqual(len(result["trace"]), 2)
+        self.assertEqual(result["trace"], [])
 
     def test_tool_budget_failure_falls_back_without_fabricated_success(self):
         class LoopProvider(FakeProvider):

@@ -18,7 +18,7 @@ const values = { self: '本人', mother: '母亲', father: '父亲', delegate: '
 const reasons = { ready: '本轮信息已足够', missing_facts: '还需了解你的情况',
   missing_evidence: '部分依据待核实', knowledge_gap: '部分要求待核实',
   user_unknown: '等待你核实后补充', matter_unclear: '先确认办理事项', unsupported: '当前事项待接入',
-  social: '问候与致谢', region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
+  conversation: '对话回应', social: '问候与致谢', identity: '助手身份', capabilities: '服务范围', region_unclear: '先确认办理地区', guide_reference: '已找到当地办事资料' };
 const titles = { 'FS-001': '失业保险金申领', 'FS-002': '出生医学证明首次签发' };
 const state = { chats: [], activeId: null, pending: null, loading: true };
 let toastTimer;
@@ -158,7 +158,8 @@ function renderAssistant(message) {
   const data = message.data;
   if (data?.generation) {
     const names = { react: 'ReAct · ' + data.generation.model, local: '本地流程', fallback: '本地答复 · API 未完成', imported: '历史记录' };
-    header.append(node('span', 'generation-label', names[data.generation.mode] || ''));
+    const label = names[data.generation.mode] || '';
+    header.append(node('span', 'generation-label', data.generation.rendering === 'verified' ? label + ' · 核验原文或规则' : label));
   }
   if (data?.sources?.length) {
     const sources = node('div', 'source-list');
@@ -169,7 +170,7 @@ function renderAssistant(message) {
     });
     wrap.append(sources);
   }
-  if (data?.decision) {
+  if (data?.decision && !['conversation', 'identity', 'social'].includes(data.decision.reason)) {
     const detail = node('details', 'decision');
     const summary = node('summary');
     summary.append(icon('check'), document.createTextNode(reasons[data.decision.reason] || '查看本轮判断'), icon('chevron', 'chevron'));
@@ -307,7 +308,7 @@ async function requestAnswer(chat) {
             failureStatus = value.status;
             throw new Error(value.error);
           }
-          else if (eventName === 'model_start') pending.label = `模型正在选择下一步动作 · 第 ${value.step} 步`;
+          else if (eventName === 'model_start') pending.label = value.label || '正在理解您的问题';
           else if (eventName === 'tool_start' || eventName === 'tool_end') {
             const index = pending.trace.findIndex(item => item.step === value.step);
             if (index === -1) pending.trace.push(value); else pending.trace[index] = value;

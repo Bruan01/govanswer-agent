@@ -26,6 +26,22 @@ def region_codes(text: str) -> tuple[str, ...]:
     return districts or ((CITY,) if any(word in text for word in ("市本级", "市级", "市直")) else ())
 
 
+def district_name(code: str) -> str:
+    if code == CITY:
+        return "佛山市本级"
+    district = DISTRICTS.get(code)
+    return f"{district}区" if district else ""
+
+
+def stated_region(text: str) -> str:
+    text = text.strip().rstrip("。！!").strip()
+    place = r"(?:佛山市?)?(?:禅城|南海|顺德|三水|高明)(?:区)?|佛山市本级|市本级|市直"
+    if not re.fullmatch(rf"(?:(?:我(?:现在)?在|我住在|在|查|想查|改查|换成)\s*)?(?:{place})", text):
+        return ""
+    codes = region_codes(text)
+    return codes[0] if len(codes) == 1 else ""
+
+
 def _rows(directory):
     for name in EXPORT_FILES:
         path = directory / name
@@ -81,9 +97,13 @@ class FoshanCorpus:
                 for topic in topics:
                     groups[topic, region].append(doc)
         self.indexes = {key: Index(documents) for key, documents in groups.items()}
+        self.topics = frozenset(topic for topic, _ in self.indexes)
+
+    def topics_for_region(self, region: str) -> frozenset[str]:
+        return frozenset(topic for topic, district in self.indexes if district == region) if region else self.topics
 
     def covers(self, matter: str) -> bool:
-        return any(topic == matter for topic, _ in self.indexes)
+        return matter in self.topics
 
     def search(self, matter: str, query: str, region: str) -> tuple[Evidence, ...]:
         index = self.indexes.get((matter, region))
@@ -92,11 +112,17 @@ class FoshanCorpus:
         hits = {}
         loss_terms = " 遗失 挂失 补领" if re.search(r"丢了|丢失|弄丢|不见", query) else ""
         query = query.replace("社保卡", "社会保障卡 社保卡") + loss_terms
-        for doc in index.search(query, top_k=12):
+        candidates = index.search(query, top_k=12)
+        if matter == "FS-007":
+            # Multi-topic guides share a title across chunks for first issue,
+            # exchange and reissue. Require reissue evidence in the body itself.
+            candidates = [doc for doc in candidates if re.search(r"补发|补办|遗失|被盗", doc.text)]
+            candidates.sort(key=lambda doc: "遗失补发" not in doc.text)
+        for doc in candidates:
             source = self.evidence[doc.id]
             # Repeated FAQ entries and multiple chunks from one record should
             # not crowd out other evidence in the short chat response.
-            key = (source.title, source.source_id if source.lines else source.text)
+            key = (source.title, source.source_id if source.lines and matter != "FS-007" else source.text)
             hits.setdefault(key, replace(source, matter=matter))
             if len(hits) == 3:
                 break
