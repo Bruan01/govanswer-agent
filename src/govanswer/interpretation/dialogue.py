@@ -1,6 +1,7 @@
 """Semantic tool arguments are suggestions. Only user text can change case facts."""
 
 from dataclasses import replace
+import re
 
 from .interpreter import MATTER_TITLES, VALID_GOALS, detect_matters, extract_facts
 
@@ -34,3 +35,20 @@ def resolve_service(workflow, state, text, arguments):
     if goal not in VALID_GOALS:
         goal = None
     return replace(parsed, goal=parsed.goal or goal, query=arguments.get("query") or parsed.query)
+
+
+def job_loss_followup(case, parsed, text):
+    """Narrow a vague answer once without turning it into an eligibility fact."""
+    field = "involuntary_job_loss"
+    if (case.matter != "FS-001" or case.pending != field or parsed.dialogue_act
+            or parsed.candidates not in ((), (case.matter,)) or parsed.subject not in (None, case.subject)
+            or parsed.goal not in (None, "eligibility") or field in parsed.facts):
+        return ""
+    if parsed.cannot_confirm:
+        return "defer"
+    if case.clarification not in ("expiry", "defer") and re.fullmatch(
+            r"(?:就是|是)?(?:劳动)?(?:合同)?(?:正常)?(?:到期|期满)(?:了|的)?[。！]?", text.strip()):
+        return "expiry"
+    if parsed.facts:
+        return case.clarification
+    return "defer" if case.clarification else "options"

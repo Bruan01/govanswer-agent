@@ -446,6 +446,7 @@ _POSITIVE_SHORT_SET = frozenset({"是", "对", "有", "能", "可以", "是的",
 _UNSET_FIELD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"代办|代领|本人|委托|谁去", ("application_actor",)),
     (r"缴费|月数|年限|交了|满一年", ("insurance_months", "insurance_year_met")),
+    (r"离职原因|辞职|辞退|裁员|不续签", ("involuntary_job_loss",)),
     (r"失业登记|登记", ("unemployment_registered",)),
     (r"求职|找工作", ("seeking_work",)),
     (r"剩余|领完|领取期限", ("has_remaining_benefit_period",)),
@@ -1187,6 +1188,14 @@ def extract_facts(
         elif not re.search(r"是不是|有没有|是否|会不会", clause):
             segment.append(clause)
     extract_segment(segment)
+
+    # Only resolve a short subject/verb fragment against a pending job-loss question.
+    if pending == "involuntary_job_loss" and not any(u.field == pending for u in updates):
+        for clause in certain_clauses:
+            if re.fullmatch(r"(?:是)?(?:我(?:自己)?|自己|本人)(?:主动)?(?:提(?:出)?的|辞职|不续签)(?:了|的)?|主动辞职(?:了|的)?", clause):
+                _add_update(updates, prev_facts, has_correction_cue, pending, "set", False, clause)
+            elif re.fullmatch(r"(?:是)?(?:公司|单位|老板)(?:那边)?(?:提(?:出)?的|决定的)", clause):
+                _add_update(updates, prev_facts, has_correction_cue, pending, "set", True, clause)
 
     # 4. 纯短答（是/不是/没有了）仅结合明确的布尔 pending_field 解析
     extracted_fields = {item.field for item in updates}

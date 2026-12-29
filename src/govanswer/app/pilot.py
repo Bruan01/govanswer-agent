@@ -63,6 +63,11 @@ def _question(case: Case, result) -> Optional[Question]:
     missing = {row["field"]: row for row in result["missing_facts"]}
     for field, prompt in QUESTIONS.items():
         if field in missing:
+            if field == "involuntary_job_loss":
+                if case.clarification == "options":
+                    prompt = "还需要分清离职原因。是您主动辞职、合同到期，还是单位提出解除劳动关系？"
+                elif case.clarification == "expiry":
+                    prompt = "合同到期后，是单位决定不续签，还是您自己决定不续签？"
             if field == "application_actor" and case.matter == BIRTH:
                 prompt = "由孩子母亲本人申领、父亲申领，还是由其他人代领？"
             return Question(field, prompt, _references(case, (missing[field],)))

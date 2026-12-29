@@ -45,3 +45,4 @@ class Case:
     goal: str = "eligibility"
     facts: Mapping[str, Fact] = field(default_factory=dict)
     pending: Optional[str] = None
+    clarification: str = ""  # dialogue progress, never sent as a fact to the graph

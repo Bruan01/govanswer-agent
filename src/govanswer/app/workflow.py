@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Optional
 
 from ..contracts import Case, Evidence, Interpretation, Reference
+from ..interpretation.dialogue import job_loss_followup
 from ..interpretation.interpreter import MATTER_TITLES
 from ..retrieval.foshan import district_name
 from ..retrieval.guides import REGION_CODE
@@ -89,6 +90,23 @@ def social_reply(state: Session, act: str) -> Turn:
     else:
         reply = "您好！我可以帮您查佛山的办事资料。您想办理什么事项？"
     return Turn(state, "answer", reply, decision=Decision("social", "回应问候或致谢。"))
+
+
+def update_case(case, parsed, prior, text):
+    facts = dict(case.facts)
+    updates = dict(prior.facts) if prior else {}
+    updates.update(parsed.facts)
+    for name, value in updates.items():
+        if value is None:
+            facts.pop(name, None)
+        else:
+            facts[name] = value
+    return replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal,
+                   clarification=job_loss_followup(case, parsed, text))
+
+
+def pending_case(case, pending):
+    return replace(case, pending=pending, clarification=case.clarification if case.pending == pending else "")
 
 
 class Workflow:
@@ -187,15 +205,7 @@ class Workflow:
         prior = None
         if state.ambiguous_text and matter in state.ambiguous_candidates:
             prior = self.interpret_turn(state.ambiguous_text, case)
-        facts = dict(case.facts)
-        updates = dict(prior.facts) if prior else {}
-        updates.update(parsed.facts)
-        for name, value in updates.items():
-            if value is None:
-                facts.pop(name, None)
-            else:
-                facts[name] = value
-        updated = replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal)
+        updated = update_case(case, parsed, prior, text)
         assessment = self.evaluate_case(updated)
         question = assessment.question
 
@@ -213,7 +223,7 @@ class Workflow:
         )
         pending = question.field if question_supported and not missing_references else None
         cases = dict(state.cases)
-        cases[key] = replace(updated, pending=pending)
+        cases[key] = pending_case(updated, pending)
         next_state = Session(cases, key, preferred_region=state.preferred_region)
         reply = [
             statement.text for statement in assessment.statements
@@ -227,7 +237,8 @@ class Workflow:
             reply.append(unresolved)
 
         missing_fields = (question.field,) if question else ()
-        user_unknown = bool(question and parsed.cannot_confirm and case.pending == question.field)
+        user_unknown = bool(question and (parsed.cannot_confirm or updated.clarification == "defer")
+                            and case.pending == question.field)
         if question_supported and not user_unknown and not missing_references and not unsupported_statements:
             reply.append(question.text)
             return Turn(

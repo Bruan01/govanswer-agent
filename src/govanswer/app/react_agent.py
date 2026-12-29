@@ -5,13 +5,13 @@ import json
 import re
 import time
 
-from ..interpretation.dialogue import TITLES, resolve_service
+from ..interpretation.dialogue import TITLES, job_loss_followup, resolve_service
 from ..interpretation.interpreter import detect_matters
 from ..retrieval.foshan import district_name, region_codes, stated_region
 from ..retrieval.guides import REGION_CODE
 from .dialogue import SCHEMAS, TOOLS, composition, conversational, parse_call, prompt, render
 from .provider import ProviderError
-from .workflow import ASK_MATTER, Case, Decision, Session, Turn, social_reply
+from .workflow import ASK_MATTER, Case, Decision, Session, Turn, pending_case, social_reply, update_case
 
 
 TOOL_LABELS = {
@@ -116,19 +116,10 @@ class ToolContext:
                 )
             key = (matter, subject)
             case = self.state.cases.get(key, Case(matter, subject))
-            updates = {}
             prior = None
             if self.state.ambiguous_text and matter in self.state.ambiguous_candidates:
                 prior = self.workflow.interpret_turn(self.state.ambiguous_text, case)
-                updates.update(prior.facts)
-            updates.update(parsed.facts)
-            facts = dict(case.facts)
-            for field, value in updates.items():
-                if value is None:
-                    facts.pop(field, None)
-                else:
-                    facts[field] = value
-            self.case = replace(case, facts=facts, goal=parsed.goal or (prior.goal if prior else None) or case.goal)
+            self.case = update_case(case, parsed, prior, self.text)
             cases = dict(self.state.cases)
             cases[key] = self.case
             self.state = Session(cases, key, preferred_region=self.state.preferred_region)
@@ -273,9 +264,11 @@ class ToolContext:
         supported_question = bool(
             question and question.references and all(ref in citations for ref in question.references)
         )
-        unknown = bool(question and self.parsed.cannot_confirm and self.case.pending == question.field)
+        unknown = bool(question and (self.parsed.cannot_confirm or self.case.clarification == "defer")
+                       and self.case.pending == question.field)
         cases = dict(self.state.cases)
-        cases[self.state.active] = replace(self.case, pending=question.field if supported_question and not missing else None)
+        cases[self.state.active] = pending_case(
+            self.case, question.field if supported_question and not missing else None)
         self.state = replace(self.state, cases=cases)
         fields = (question.field,) if question else ()
         unresolved = assessment.unresolved
@@ -381,6 +374,11 @@ class ReactAgent:
                         result = self.local_turn(state, text)
                         rendering = "verified"
                         break
+                    if (active and job_loss_followup(active, parsed, text)
+                            and re.search(r"正常结束|正常离职|到期|期满|不清楚|不知道", text)):
+                        result = self.local_turn(state, text)
+                        rendering = "verified"
+                        break
                     if explicit or parsed.facts or parsed.goal or (region and state.lookup_matter):
                         raise ProviderError("业务咨询需要核验本轮资料。")
                     if not conversational(draft, active):
@@ -420,6 +418,10 @@ class ReactAgent:
                         while (check := context.required_check()):
                             execute(check)
                         result = context.result()
+                    if (result.get("case") or {}).get("clarification"):
+                        # No model preamble claiming an unconfirmed fact was recorded.
+                        rendering = "verified"
+                        break
                     if result["decision"]["reason"] not in {
                             "capabilities", "guide_reference", "ready", "missing_facts"}:
                         rendering = "verified"
