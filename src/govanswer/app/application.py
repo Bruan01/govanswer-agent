@@ -103,17 +103,22 @@ class Application:
                 else:
                     for text in saved:
                         state = self.workflow.handle_turn(state, text).state
+            presented = next((t["result"]["presented"] for t in reversed(turns)
+                              if "presented" in t["result"]), [])
+            history = [(turn["user_text"], turn["result"]["reply"]) for turn in turns[-5:]
+                       if turn["result"].get("action") != "imported"]
             for number in range(len(saved), len(messages)):
                 text = messages[number]
                 started = time.monotonic()
                 if number == len(messages) - 1:
-                    result = self.runtime.run(state, text, self.config(), emit)
+                    result = self.runtime.run(state, text, self.config(), emit, history=history, presented=presented)
                 else:
                     result = self.runtime.local_turn(state, text)
                     result["generation"] = {"mode": "local", "reason": "history_replay", "usage": {}}
                     result["trace"] = []
                 self.store.append_turn(conversation_id, number + 1, text, result,
                                        round((time.monotonic() - started) * 1000))
+                history.append((text, result["reply"]))
                 state = decode_state(result["runtime_state"])
             return {**result, "conversation_id": conversation_id}
 

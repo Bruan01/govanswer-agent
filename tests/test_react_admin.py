@@ -34,20 +34,25 @@ class FakeProvider:
         if not config["api_key"] or not config["model"]:
             raise ProviderError("请先配置 API Key 和模型。")
         self.calls += 1
-        observations = {msg["tool_call_id"]: json.loads(msg["content"]) for msg in messages if msg["role"] == "tool"}
-        understanding = observations.get("understand_question")
-        if not understanding:
-            name = "understand_question"
-        elif understanding["status"] == "lookup" and "search_foshan" not in observations:
-            name = "search_foshan"
-        elif understanding["status"] == "ok" and "evaluate_case" not in observations:
-            name = "evaluate_case"
-        elif understanding["status"] == "ok" and "retrieve_evidence" not in observations:
-            name = "retrieve_evidence"
-        else:
-            raise AssertionError("不应在必要工具已完成后继续调用模型。")
-        assert [tool["function"]["name"] for tool in tools] == [name]
-        return {"role": "assistant", "content": None, "tool_calls": [
+        assert {tool["function"]["name"] for tool in tools} == {"list_services", "check_case", "search_foshan"}
+        last = messages[-1]
+        if last["role"] == "tool":
+            observation = json.loads(last["content"])
+            if "当前目录" in observation:
+                reply = json.dumps({"intro": "我可以帮您查询。", "items": list(observation["当前目录"]["topics"])})
+            elif "sources" in observation:
+                reply = observation["sources"]["E1"]["原文"] + " [E1]"
+            else:
+                reply = "明白了。\n{{核验结果}}"
+            return {"content": reply}, {"total_tokens": 10}
+        text = last["content"]
+        if text in ("您好！", "谢谢！", "你是谁？"):
+            return {"content": {"您好！": "您好，您想办理什么事项？", "谢谢！": "不客气！",
+                                "你是谁？": "我是 GovAnswer。"}[text]}, {"total_tokens": 10}
+        name = "list_services" if text in {
+            "我可以做什么？", "我能做什么？", "只有这两种吗？", "只有这三种吗？", "我在南海区",
+        } else "check_case"
+        return {"tool_calls": [
             {"id": name, "type": "function", "function": {"name": name, "arguments": "{}"}},
         ]}, {"total_tokens": 10}
 
@@ -75,7 +80,7 @@ class ReactTests(unittest.TestCase):
             Session(), "失业保险金能网上办吗？", configured(), lambda name, value: events.append((name, copy.deepcopy(value))),
         )
         self.assertEqual(result["generation"]["mode"], "react")
-        self.assertEqual(result["generation"]["usage"]["total_tokens"], 30)
+        self.assertEqual(result["generation"]["usage"]["total_tokens"], 20)
         self.assertEqual([row["tool"] for row in result["trace"]],
                          ["understand_question", "evaluate_case", "retrieve_evidence"])
         self.assertEqual([value["tool"] for name, value in events if name == "tool_start"],
@@ -95,7 +100,7 @@ class ReactTests(unittest.TestCase):
                 self.assertIsNone(greeting["case"])
                 self.assertFalse(greeting["sources"])
                 if config["api_key"]:
-                    self.assertEqual([row["tool"] for row in greeting["trace"]], ["understand_question"])
+                    self.assertEqual([row["tool"] for row in greeting["trace"]], [])
                 no_matter = agent.run(Session(), "我想咨询一下", config)
                 self.assertEqual(no_matter["action"], "clarify_matter")
                 request = agent.run(Session(), "你好，失业保险金能申请吗？", config)
@@ -128,7 +133,7 @@ class ReactTests(unittest.TestCase):
                         self.assertNotIn("生育津贴", result["reply"])
                         self.assertEqual(result["sources"], [])
                         if config["api_key"]:
-                            self.assertEqual([row["tool"] for row in result["trace"]], ["understand_question"])
+                            self.assertEqual([row["tool"] for row in result["trace"]], ["list_services"])
 
         vague = workflow.handle_turn(Session(), "我想咨询一下")
         self.assertEqual(vague.action, "clarify_matter")
@@ -277,12 +282,10 @@ class ReactTests(unittest.TestCase):
             self.assertEqual(pilot["case"]["pending"], "insurance_months")
             self.assertEqual(pilot["trace"][1]["tool"], "evaluate_case")
 
-    def test_model_stopping_before_evidence_uses_local_fallback(self):
+    def test_model_stopping_before_business_tools_uses_local_fallback(self):
         class StopsEarly(FakeProvider):
             def step(self, config, messages, tools):
-                if sum(message["role"] == "tool" for message in messages) == 2:
-                    return {"content": "请到窗口办理。", "tool_calls": []}, {}
-                return super().step(config, messages, tools)
+                return {"content": "请到窗口办理。", "tool_calls": []}, {}
 
         result = ReactAgent(create_pilot_workflow(), StopsEarly()).run(
             Session(), "失业保险金能网上办吗？", configured(),
@@ -290,7 +293,7 @@ class ReactTests(unittest.TestCase):
         self.assertEqual(result["generation"]["mode"], "fallback")
         self.assertEqual(result["action"], "answer")
         self.assertTrue(result["sources"])
-        self.assertEqual(len(result["trace"]), 2)
+        self.assertEqual(result["trace"], [])
 
     def test_tool_budget_failure_falls_back_without_fabricated_success(self):
         class LoopProvider(FakeProvider):
