@@ -15,6 +15,7 @@ dependencies = []
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary,pool]>=3.2,<4"]
+vector = ["onnxruntime>=1.18,<2", "tokenizers>=0.20,<1", "numpy>=1.26,<3"]
 
 [project.scripts]
 govanswer = "govanswer.cli:main"

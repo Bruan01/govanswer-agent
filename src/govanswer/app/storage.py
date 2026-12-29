@@ -31,6 +31,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS settings (
                     name TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS policy_trees (
+                    digest TEXT PRIMARY KEY, expression TEXT NOT NULL, created_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -64,6 +67,16 @@ class Store:
         with self.transaction() as db:
             db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)",
                        (name, json.dumps(value, ensure_ascii=False)))
+
+    def policy_tree(self, digest):
+        with self.lock:
+            row = self.db.execute("SELECT expression FROM policy_trees WHERE digest=?", (digest,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_policy_tree(self, digest, tree):
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO policy_trees VALUES (?, ?, ?)",
+                       (digest, json.dumps(tree, ensure_ascii=False), now()))
 
     def initialize_admin(self, record):
         with self.transaction() as db:

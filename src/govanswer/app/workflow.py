@@ -52,6 +52,13 @@ class Session:
     lookup_text: str = ""
     lookup_region: str = ""
     preferred_region: str = ""
+    discovery: bool = False
+    needs: tuple[str, ...] = ()
+    discovery_goal: str = ""
+    pending_condition: str = ""
+    responses: tuple[tuple[str, str], ...] = ()
+    focus: str = ""
+    statements: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,8 +148,8 @@ class Workflow:
             return corpus.annotate(hits, nodes)
         return hits
 
-    def describe_capabilities(self, state: Session, reference_topics=(), *, region="", summarize=False) -> Turn:
-        titles = {**MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
+    def describe_capabilities(self, state: Session, reference_topics=(), *, region="", summarize=False, catalog=None) -> Turn:
+        titles = {**(catalog or {}), **MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
         rule_matters = self.supported if region in ("", REGION_CODE) else {}
         reference_matters = [matter for matter in sorted(reference_topics) if matter in titles and matter not in rule_matters]
         district = district_name(region)

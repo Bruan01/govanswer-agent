@@ -623,6 +623,9 @@ def _extract_fs001_facts(
         payment = re.search(r"(?:累计|总共)?(?:缴(?:纳|费)?|交)(?:了|满)?\s*", clause)
         if payment:
             duration = _duration_months(clause[payment.end() :])
+        elif (has_correction_cue and "insurance_months" in prev_facts
+              and re.fullmatch(r"(?:只有|才|实际是|是)?[0-9一二两三四五六七八九十]{1,3}个?月", clause)):
+            duration = _duration_months(clause)
         elif pending == "insurance_months" and re.match(
             r"^(?:有|满|就|才|只有|已经)?[0-9一二两三四五六七八九十]", clause
         ):

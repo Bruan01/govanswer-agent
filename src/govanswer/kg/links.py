@@ -45,6 +45,13 @@ def build_links(passages):
                 or hit["url"] != "https://www.gdzwfw.gov.cn/portal/v2/guide/" + code):
             continue
         if kind == "guide" and hit["source_id"] == "gd_" + code:
+            # A guide title is metadata shared across sections. Link it once,
+            # on the first condition passage, never on a procedural mention.
+            if hit.get("section", "").startswith("办事指南 · "):
+                if hit["section"] != "办事指南 · 受理条件":
+                    continue
+                if pid.endswith(":1"):
+                    candidates[matter, "AUDIT_ITEM.TASK_NAME"].append((pid, compact(hit["title"])))
             key = ""
         elif kind == "material" and hit["source_id"].startswith("mat_" + code + "_"):
             key = compact(hit["title"])
@@ -71,6 +78,8 @@ def build_links(passages):
                 key = compact(materials[matter][i]["MATERIAL_NAME"])
                 if not key:
                     continue
+            elif field == "AUDIT_ITEM.TASK_NAME" and (matter, field) in candidates:
+                key = field
             elif field not in ("AUDIT_ITEM.ACCEPT_CONDITION", "AUDIT_ITEM.TASK_NAME"):
                 continue
             quote = compact(entry["quote"])

@@ -43,6 +43,14 @@ def run(server, name, questions):
             result = json.load(response)
         gen = result["generation"]
         record = {
+            "needs": result["runtime_state"].get("needs"), "goal": result["runtime_state"].get("discovery_goal"),
+            "focus": result["runtime_state"].get("focus"),
+            "eligibility": result.get("eligibility"), "eligibility_fallback": result.get("eligibility_fallback"),
+            "pending": result["runtime_state"].get("pending_condition", ""),
+            "tokens": gen.get("usage", {}).get("total_tokens"), "action": result["action"],
+            "selection": result.get("comparison", {}).get("by"),
+            "candidates": sorted({s["matter"] for s in result["sources"] +
+                                  list(result.get("comparison", {}).get("alternatives", {}).values())}),
             "group": name, "turn": turn, "message": message, "reply": result["reply"],
             "seconds": round(time.monotonic() - start, 2), "mode": gen["mode"], "model": gen["model"],
             "route": gen.get("route"), "rendering": gen.get("rendering"), "error": gen.get("error"),

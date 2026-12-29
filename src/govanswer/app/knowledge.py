@@ -32,12 +32,21 @@ def knowledge_view(path, query, corpus):
                                       page, number("limit", 6, 12), number("evidence", 1))
         if result and isinstance(corpus, PostgresCorpus):
             result["links"] = corpus.links(node=result["node"]["id"], ordinal=number("evidence", 1))
-    elif path in ("rag", "rag/stats", "rag/source"):
+    elif path in ("rag", "rag/stats", "rag/source", "rag/search"):
         if not isinstance(corpus, PostgresCorpus):
             raise RequestError(503, "当前使用本地文件。请配置 PostgreSQL，运行 govanswer rag-import 并重启服务。")
         if path == "rag/stats":
             return {**corpus.stats(), "regions": {c: district_name(c) for c in (CITY, *DISTRICTS)},
                     "topics": TITLES, "labels": SECTIONS}
+        if path == "rag/search":
+            topic, region, text = field("topic", TITLES), field("region", (CITY, *DISTRICTS)), field("q")
+            if not (topic and region and text):
+                raise ValueError("请填写检索问题并指定地区和事项。")
+            mode = field("mode", ("auto", "bm25", "vector", "hybrid")) or "auto"
+            hits, ranks = corpus.ranked_search(topic, text, region, mode=mode)
+            return {"items": [dict(id=h.source_id, title=h.title, section=h.section,
+                                   page=int(h.chunk_id.rsplit(":", 1)[1]), ranks=ranks[h.chunk_id],
+                                   preview=h.text[:110]) for h in hits]}
         if path == "rag":
             return corpus.page(after=field("after", length=256), q=field("q"), kind=field("kind", SECTIONS),
                                region=field("region", (CITY, *DISTRICTS)), topic=field("topic", TITLES),
