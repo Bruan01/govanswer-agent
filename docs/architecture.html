@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GovAnswer · 多轮问答系统架构</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#17342d;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+main{max-width:1140px;margin:auto;padding:30px 28px}header,nav,.chain,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}b{font-weight:650}header b{font:600 23px Georgia}small,.eyebrow{font:12px/1.5 ui-monospace,monospace;color:#597068;letter-spacing:.05em}
+h1{font-size:clamp(26px,3vw,36px);margin:20px 0 2px;letter-spacing:-.03em}p{margin:0;color:#50635d}
+nav{margin:19px 0 14px;gap:7px}button{font:inherit;font-size:14px;border:1px solid #cad4cb;border-radius:8px;padding:7px 15px;background:white;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#173e33;color:#fff;border-color:#173e33}button:hover{box-shadow:0 0 0 2px #91ac9a}
+.map{background:radial-gradient(#dce3d8 .8px,transparent 1px) 0 0/16px 16px,#fafbf8;border:1px solid #dbe2d7;border-radius:18px;padding:22px}
+.chain{justify-content:center;gap:12px}.chain div{background:white;border:1px solid #d4ded5;padding:12px 18px;border-radius:10px;flex:1;text-align:center}
+.chain span,article span{display:block;font-size:13px;color:#526961}i{font:22px/1 system-ui;color:#688074}
+.wires{display:block;width:100%;height:37px;overflow:visible}.back{transform:scaleY(-1)}
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+article{background:white;padding:16px 18px;border:1px solid var(--t);border-top:4px solid var(--t);border-radius:12px;transition:opacity .15s ease}
+article small{color:var(--t);font-weight:bold}h2{font-size:19px;margin:4px 0 12px}
+article div{background:var(--fill);padding:9px 12px;border-radius:8px;font-size:14px}article i{display:block;font-size:18px;text-align:center;height:23px}
+.muted{opacity:.45}.end{background:#1a4035;color:white;border-radius:10px;text-align:center;padding:12px 10px}
+.end span{font-size:14px;color:#daebdf;margin-left:16px}.story{padding:14px 0 2px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:baseline}
+.story b{color:#285b4b}.story p{font-size:14px}footer{align-items:start;justify-content:space-between;margin:20px 0;font-size:13px}footer div{flex:1;min-width:240px}
+@media(max-width:720px){main{padding:18px 13px}.map{padding:12px}.chain{flex-direction:column;gap:5px}.chain div{width:100%;padding:8px}.chain i{transform:rotate(90deg)}.lanes{grid-template-columns:1fr;gap:9px;margin:12px 0}.wires,.muted{display:none}.end span{display:block;margin:0}.story{display:block}nav{gap:5px}button{padding:6px 10px}article{padding:13px}h2{margin-bottom:6px}}
+</style></head><body><main>
+<header><b>✳ GovAnswer</b><small>佛山 · 2026-12-28 数据快照</small></header>
+<h1>一道办事问题，系统怎么回答？</h1>
+<p>模型理解上下文并选择工具，程序核对地区和事实。图谱判断条件，检索器查找原文。</p>
+<nav aria-label="切换示例"><button aria-pressed="true">全景图</button><button>正常结束的</button><button>社保卡丢了</button><button>你是谁？</button></nav>
+<section class="map">
+<div class="chain"><div><b>01　网页提问</b><span>SQLite 会话 · 最近五轮问答</span></div><i>→</i><div><b>02　ReAct 模型</b><span>结合当前事项、申请人和待答问题</span></div><i>→</i><div><b>03　应用层校验</b><span>检查工具参数、用户原话与地区</span></div></div>
+<svg class="wires" viewBox="0 0 900 38" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#819b8f" stroke-width="1.5"><path d="M760 0V18H144V33m306-15v15m310-15v15"/><path d="M140 29l4 5 4-5m298 0 4 5 4-5m302 0 4 5 4-5"/></g></svg>
+<div class="lanes">
+<article style="--t:#7857a4;--fill:#f5f1fa"><small>对话与目录</small><h2>问候、身份、服务范围</h2>
+<div><b>直接回应或查目录</b><span>list_services · 按地区列出事项</span></div><i>↓</i>
+<div><b>利用已有上下文</b><span>指代、已展示列表、近期更正</span></div><i>↓</i>
+<div><b>自然回复或澄清意图</b><span>涉及具体政策时需要调用办事工具</span></div></article>
+<article style="--t:#21775b;--fill:#e9f5ee"><small>知识图谱 KG · check_case</small><h2>三水区两项个人条件核对</h2>
+<div><b>失业金申领 / 出生证明首次签发</b><span>按申请人和事项隔离，更新事实</span></div><i>↓</i>
+<div><b>Python 规则 + JSONL 图谱</b><span>满足 / 不满足 / 未知，找出缺项</span></div><i>↓</i>
+<div><b>按指南版本和行号取证</b><span>缺事实追问，缺证据保留待核实项</span></div></article>
+<article style="--t:#306798;--fill:#edf4fc"><small>资料检索 RAG · search_foshan</small><h2>跨区资料、时限与常见问题</h2>
+<div><b>限定地区、事项和可用状态</b><span>741 条来源 → 1,517 个结构化片段</span></div><i>↓</i>
+<div><b>BM25 关键词 + BGE 中文向量</b><span>PostgreSQL · pgvector · 512 维</span></div><i>↓</i>
+<div><b>加权 RRF 融合与去重</b><span>最多 3 条参考片段，不作个人认定</span></div></article>
+</div>
+<svg class="wires" viewBox="0 0 900 38" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#819b8f" stroke-width="1.5"><path d="M144 0V18H760V0M450 0V34m-4-5 4 5 4-5"/></g></svg>
+<div class="end"><b>04　生成回复并保存会话</b><span>核对结论和引用 · 保存待答问题 · 等待用户补充或更正 ↺</span></div>
+<div class="story" aria-live="polite"><b id="tag"></b><p id="story"></p></div>
+</section>
+<footer><div><b>图谱与检索如何关联</b><p>392 个节点、434 条边。224 条核验关联连接了 165 个图谱节点与 64 个片段。向量近似匹配不替代规则原文。</p></div><div><b>离线入库</b><p>采集库 → JSONL 导出 → 排除 214 条特定事件和 3 条待核验记录 → 分块 → 建词项与向量索引。网页查询时只编码问题。</p></div><div><b>版本差异</b><p>PR #14 合并版使用 BM25。图中为本地混合检索版。未加载向量模型时用 BM25，在线对话模型不可用时进入本地流程。</p></div></footer>
+</main><script>
+const stories=[
+ [null,'如何读图','点击上方示例查看具体路径。一次办事咨询可多轮补充，下一轮重新读取已确认事实。'],
+ [1,'离职原因未知','上轮在问失业金。仅凭“正常结束的”还分不清谁提出结束工作，系统会追问离职经过，保留未知状态。依据为三水区指南第 50 版第 19 行。'],
+ [2,'南海区补卡','先确认属于社保卡补领，再在南海区资料中检索。关键词匹配“社会保障卡、挂失、补领”，向量匹配口语含义，融合后附原文。'],
+ [0,'身份问答','直接说明 GovAnswer 的身份。保留之前的办理进度，本轮不追问离职或缴费情况。']
+];
+const buttons=document.querySelectorAll('button');
+function show(n){
+ const [lane,tag,story]=stories[n];
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(n===i)));
+ document.querySelectorAll('article').forEach((a,i)=>a.classList.toggle('muted',lane!==null&&i!==lane));
+ document.querySelector('#tag').textContent=tag;
+ document.querySelector('#story').textContent=story;
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));show(0);
+</script></body></html>

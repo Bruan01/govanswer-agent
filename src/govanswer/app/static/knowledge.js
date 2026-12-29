@@ -245,9 +245,10 @@ const knowledge = (() => {
   }
 
   function ragPanel(content, stats, target) {
-    metrics([['来源总数', stats.total, 'PostgreSQL'], ['参与检索', stats.indexed, '已建立 BM25 索引'],
+    metrics([['来源总数', stats.total, 'PostgreSQL'], ['参与检索', stats.indexed, (stats.total - stats.indexed) + ' 条未参与检索'],
       ['检索片段', stats.chunks, stats.linked_chunks == null ? '按来源分段' :
-        stats.linked_chunks + ' 个片段关联 ' + stats.linked_nodes + ' 个图谱节点'], ['未参与检索', stats.total - stats.indexed, '特定事件、待核验或仅元数据']]);
+        stats.linked_chunks + ' 个片段关联 ' + stats.linked_nodes + ' 个图谱节点'], ['已建向量', stats.vectors || 0,
+        stats.model ? stats.model + ' · ' + stats.dimensions + ' 维' : '仅 BM25']]);
     const panel = el('div', 'records-panel'), filters = el('div', 'kb-filters');
     const list = el('div', 'kb-docs');
     const q = search('搜索资料标题或完整 ID', reset);
@@ -264,7 +265,43 @@ const knowledge = (() => {
       filters.append(select(name, choices, v => { params[param] = v; reset(); }, params[param]));
     }
     panel.append(filters, list);
-    content.replaceChildren(panel);
+    const probe = el('details', 'kb-probe records-panel');
+    const mode = stats.hybrid ? 'BM25 + 向量 · RRF 融合' : 'BM25' + (stats.vectors ? ' · 本地模型未启用' : '');
+    probe.append(el('summary', '', '检索测试　' + mode));
+    const form = el('form', 'kb-filters'), results = el('div', 'kb-results');
+    const query = el('input');
+    query.type = 'search';
+    query.maxLength = 100;
+    query.required = true;
+    query.placeholder = '输入测试问题，请勿填写个人信息';
+    query.setAttribute('aria-label', '检索测试问题');
+    const area = select('测试地区', stats.regions, updateTopics, '440607');
+    const topic = el('select');
+    topic.setAttribute('aria-label', '测试事项');
+    function updateTopics() {
+      topic.replaceChildren();
+      for (const id of (stats.scope[area.value] || []).slice().sort()) topic.add(new Option(stats.topics[id] || id, id));
+    }
+    updateTopics();
+    form.append(area, topic, query, el('button', 'secondary-button', '测试检索'));
+    form.oninput = () => { active.delete(results); results.removeAttribute('aria-busy'); results.replaceChildren(); };
+    form.onsubmit = event => {
+      event.preventDefault();
+      load(results, 'rag/search', {region:area.value, topic:topic.value, q:query.value}, data => {
+        results.replaceChildren();
+        if (!data.items.length) results.append(el('p', 'kb-message', '该范围内没有匹配的片段。'));
+        for (const hit of data.items) {
+          const row = button('', () => showSource(hit, hit.page), 'kb-result');
+          const badges = Object.entries(hit.ranks).map(([key, r]) =>
+            (key === 'bm25' ? 'BM25' : '余弦相似度') + ' #' + r.rank + ' · ' + r.score);
+          row.append(el('strong', '', hit.title + '　' + hit.section + ' ↗'),
+            el('small', '', badges.join('　')), el('span', '', hit.preview));
+          results.append(row);
+        }
+      });
+    };
+    probe.append(form, results);
+    content.replaceChildren(probe, panel);
     const dialog = $('#kb-source');
     $('#kb-close').onclick = () => dialog.close();
     dialog.onclose = () => {

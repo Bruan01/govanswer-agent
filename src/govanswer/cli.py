@@ -17,7 +17,7 @@ from .app.web import create_server
 
 def serve(agent: GovAgent, host: str, port: int, data_dir: str = "var", foshan_export=None) -> None:
     dsn = None if foshan_export else connection_string(data_dir)
-    corpus = PostgresCorpus(dsn) if dsn else load_foshan_corpus(foshan_export)
+    corpus = PostgresCorpus(dsn, data_dir) if dsn else load_foshan_corpus(foshan_export)
     with ExitStack() as stack:
         if dsn:
             stack.callback(corpus.close)
@@ -101,7 +101,10 @@ def main() -> None:
     server.add_argument("--port", type=int, default=8000)
     server.add_argument("--data-dir", default="var", help="会话与管理配置的本地保存目录")
     server.add_argument("--foshan-export", help="强制使用指定文件目录，默认优先使用已配置的 PostgreSQL")
+    model = commands.add_parser("rag-model", help="下载并校验本地中文向量模型")
+    model.add_argument("--data-dir", default="var")
     ingest = commands.add_parser("rag-import", help="将完整导出导入 PostgreSQL，替换现有 RAG 快照")
+    ingest.add_argument("--vectors", action="store_true", help="建立本地中文向量和 BM25 双索引")
     ingest.add_argument("--data-dir", default="var")
     ingest.add_argument("--foshan-export", default="var/foshan/export")
     link = commands.add_parser("rag-link", help="仅更新现有 PostgreSQL 快照与图谱的原文关联")
@@ -115,13 +118,22 @@ def main() -> None:
     kg.add_argument("kg_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.command == "rag-model":
+            from .retrieval.vectors import model_files
+            print(model_files(args.data_dir, download=True))
+            return
         if args.command in ("rag-import", "rag-link"):
             dsn = connection_string(args.data_dir)
             if not dsn:
                 parser.error("请先配置 GOVANSWER_RAG_DSN 或本地 PostgreSQL。")
             import psycopg
             try:
-                stats = refresh_links(dsn) if args.command == "rag-link" else import_snapshot(dsn, args.foshan_export)
+                if args.command == "rag-link":
+                    stats = refresh_links(dsn)
+                else:
+                    from .retrieval.vectors import Encoder
+                    encoder = Encoder(args.data_dir) if args.vectors else None
+                    stats = import_snapshot(dsn, args.foshan_export, encoder=encoder)
                 print(json.dumps(stats, ensure_ascii=False))
             except psycopg.Error as exc:
                 parser.error(f"PostgreSQL 导入失败（{exc.sqlstate or type(exc).__name__}），请检查服务、权限和数据。")

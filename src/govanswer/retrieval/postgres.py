@@ -1,15 +1,17 @@
-"""PostgreSQL snapshot shared by the admin browser and the scoped BM25 retriever."""
+"""PostgreSQL snapshot shared by the admin browser and the scoped hybrid retriever."""
 
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 import json
+import logging
 import os
 from pathlib import Path
 
 from ..contracts import Evidence, Reference
 from .foshan import EXPORT_FILES, SECTIONS, FoshanCorpus, _rows, expand_query, select_hits
 from .knowledge import tokenize
+from .vectors import DIM, IDENTITY, MODEL, Encoder, fuse
 
 
 def connection_string(data_dir):
@@ -93,7 +95,7 @@ def refresh_links(dsn):
     return stats
 
 
-def import_snapshot(dsn, directory):
+def import_snapshot(dsn, directory, *, encoder=None):
     """Build once, then publish all tables in a single transaction."""
     import psycopg
     from psycopg.types.json import Jsonb
@@ -112,6 +114,9 @@ def import_snapshot(dsn, directory):
     corpus = FoshanCorpus(directory)
     if not corpus.record_count:
         raise ValueError("导出中没有可供检索的记录。")
+    vectors = encoder.passages(corpus.evidence) if encoder else {}
+    if encoder and vectors.keys() != corpus.evidence.keys():
+        raise ValueError("向量未覆盖全部检索片段。")
     counts = Counter(item.source_id for item in corpus.evidence.values())
     kinds, statuses = Counter(), Counter()
     with psycopg.connect(dsn, connect_timeout=5) as conn, conn.cursor() as cur:
@@ -144,6 +149,18 @@ def import_snapshot(dsn, directory):
         with cur.copy("COPY govanswer.passages FROM STDIN") as copy:
             for key, item in corpus.evidence.items():
                 copy.write_row((key, item.source_id, int(key.rsplit(":", 1)[1]), Jsonb(asdict(item))))
+        if vectors:
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            cur.execute(f"""
+                CREATE TABLE IF NOT EXISTS govanswer.embeddings (
+                    passage text PRIMARY KEY REFERENCES govanswer.passages ON DELETE CASCADE,
+                    embedding vector({DIM}) NOT NULL
+                )
+            """)
+            with cur.copy("COPY govanswer.embeddings FROM STDIN") as copy:
+                for pair in vectors.items():
+                    copy.write_row(pair)
+            cur.execute("ANALYZE govanswer.embeddings")
         scope = defaultdict(list)
         with cur.copy("COPY govanswer.terms FROM STDIN") as copy:
             for (topic, region), index in corpus.indexes.items():
@@ -154,13 +171,16 @@ def import_snapshot(dsn, directory):
         stats = dict(total=sum(kinds.values()), indexed=len(counts), chunks=len(corpus.evidence),
                      kinds=kinds, statuses=statuses, scope=scope,
                      **_write_links(cur))
+        stats.update(vectors=len(vectors), chunking="sections-v1")
+        if vectors:
+            stats.update(encoder=IDENTITY, model=MODEL, dimensions=DIM)
         cur.execute("INSERT INTO govanswer.snapshot VALUES(true,%s)", (Jsonb(stats),))
         cur.execute("ANALYZE govanswer.terms; ANALYZE govanswer.sources; ANALYZE govanswer.passages")
     return stats
 
 
 class PostgresCorpus:
-    def __init__(self, dsn):
+    def __init__(self, dsn, data_dir="var"):
         import psycopg
         from psycopg.rows import dict_row
         from psycopg_pool import ConnectionPool
@@ -171,7 +191,13 @@ class PostgresCorpus:
         try:
             from ..kg.links import link_revision
             self.revision = link_revision()
+            self.encoder = None
             stats = self.stats()
+            if stats.get("vectors") and stats.get("encoder") == IDENTITY:
+                try:
+                    self.encoder = Encoder(data_dir)
+                except (ValueError, OSError) as exc:
+                    logging.warning("向量检索未启用，使用 BM25。%s", exc)
             self.record_count = stats["indexed"]
             self.has_links = stats.get("graph_revision") == self.revision
         except Exception:
@@ -198,6 +224,7 @@ class PostgresCorpus:
             if stats.get("graph_revision") != self.revision:
                 for name in ("links", "linked_nodes", "linked_chunks"):
                     stats.pop(name, None)
+            stats["hybrid"] = bool(self.encoder and stats.get("encoder") == IDENTITY)
             return stats
 
     def topics_for_region(self, region):
@@ -255,16 +282,39 @@ class PostgresCorpus:
         return tuple(result)
 
     def search(self, matter, query, region):
+        return self.ranked_search(matter, query, region)[0]
+
+    def ranked_search(self, matter, query, region):
         terms = sorted(set(tokenize(expand_query(query))))
+        if not query.strip() or not matter or not region or (not terms and not self.encoder):
+            return (), {}
+        vector = self.encoder.query(query) if self.encoder else None
         with self.connection() as db:
-            rows = db.execute("""
-                SELECT p.id,p.evidence FROM (
-                  SELECT passage, sum(weight) score FROM govanswer.terms
-                  WHERE topic=%s AND region=%s AND term=ANY(%s)
-                  GROUP BY passage ORDER BY score DESC, passage LIMIT 12
-                ) ranked JOIN govanswer.passages p ON ranked.passage=p.id
-                ORDER BY ranked.score DESC,p.id
+            # Both ranks and the citations must refer to one published snapshot.
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            lexical = db.execute("""
+                SELECT passage AS id, sum(weight) score FROM govanswer.terms
+                WHERE topic=%s AND region=%s AND term=ANY(%s)
+                GROUP BY passage ORDER BY score DESC, passage LIMIT 12
             """, (matter, region, terms)).fetchall()
+            semantic = []
+            if vector:
+                semantic = db.execute("""
+                    SELECT v.passage AS id, 1 - (v.embedding <=> %s::vector) AS score
+                    FROM govanswer.embeddings v JOIN govanswer.passages p ON p.id=v.passage
+                    JOIN govanswer.sources s ON s.id=p.source_id
+                    WHERE s.status='reference' AND s.region_code=%s AND s.topics @> ARRAY[%s]::text[]
+                    AND (SELECT stats->>'encoder' FROM govanswer.snapshot WHERE singleton)=%s
+                    ORDER BY score DESC,v.passage LIMIT 12
+                """, (vector, region, matter, IDENTITY)).fetchall()
+                semantic = [r for r in semantic if r["score"] >= 0.5]
+            ids = fuse(lexical, semantic)
+            if not ids:
+                return (), {}
+            rows = db.execute("""
+                SELECT id,evidence FROM govanswer.passages WHERE id=ANY(%s)
+                ORDER BY array_position(%s::text[],id)
+            """, (ids, ids)).fetchall()
             nodes = defaultdict(list)
             if rows and self.has_links:
                 for link in db.execute("""
@@ -281,7 +331,11 @@ class PostgresCorpus:
                 item["lines"] = Reference(**item["lines"])
             item.update(chunk_id=row["id"], kg_nodes=tuple(nodes[row["id"]]))
             hits.append(Evidence(**item))
-        return select_hits(matter, hits)
+        ranks = defaultdict(dict)
+        for name, ranking in (("bm25", lexical), ("cosine", semantic)):
+            for rank, row in enumerate(ranking, 1):
+                ranks[row["id"]][name] = {"rank": rank, "score": round(row["score"], 4)}
+        return select_hits(matter, hits), ranks
 
     def page(self, *, after="", q="", kind="", region="", status="", topic="", limit=20):
         clauses, args = [], []

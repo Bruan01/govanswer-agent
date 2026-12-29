@@ -51,19 +51,21 @@ govanswer serve --port 8000
 
 在线模式会把近期问答、当前上下文及相关资料发送给配置的模型服务。程序保留图谱结论和必要追问，并检查模型摘要中的引用编号、数字和地区。办理前仍请打开官方链接核实。详见 [模型配置、工具轨迹与 HTTP 接口](docs/usage.md)。
 
+在浏览器打开[交互架构图](docs/architecture.html)，可切换问候、离职原因澄清和跨区补卡三个例子。图谱按版本和行号取证。普通资料检索先限定事项和地区，再融合 BM25 与本地 BGE 向量的排名。
+
 ## 数据覆盖
 
 [2026-12-28 首批快照](data/foshan/stage1/20261228/) 按来源记录计数，同一记录切成多个片段仍计一条。下表展示网页检索器分别加载两套数据时的结果。
 
 | 资料类型 | 采集入库 | 公开仓库可检索 | 完整本地导出可检索 |
 | --- | ---: | ---: | ---: |
-| 办事指南 | 43 | 43 | 43 |
+| 办事指南 | 43 | 0 | 43 |
 | 申请材料 | 180 | 180 | 180 |
 | 知识条目 | 73 | 0 | 60 |
 | 常见问答 | 662 | 0 | 458 |
-| **合计** | **958** | **223** | **741** |
+| **合计** | **958** | **180** | **741** |
 
-公开仓库保留知识条目和问答的来源索引。按 [采集说明](docs/foshan-collection.md) 在本机生成完整导出后，文件模式下重启网页服务即可加载 `var/foshan/export/`。完整导出中有 214 条需要核对业务发生日期，另有 3 条暂停使用，这两类均未进入检索。完整导出的 741 条参考记录共切分为 892 个片段。
+公开快照中的 43 份指南只有元数据，保留在后台供查看。公开材料仅有结构化摘要，本次公开快照导入未匹配到图谱逐字引文。两项试点另有随程序分发的固定版本指南。按 [采集说明](docs/foshan-collection.md) 在本机生成完整导出后，文件模式下重启网页服务即可加载 `var/foshan/export/`。完整导出中有 214 条需要核对业务发生日期，另有 3 条暂停使用，这两类均未进入检索。完整导出的 741 条参考记录共切分为 1,517 个片段。
 
 采集库 `var/foshan/crawl.sqlite3` 保存来源和版本历史。应用库 `var/govanswer.sqlite3` 保存会话、模型配置和管理员密码哈希。两者都留在本地。
 
@@ -76,18 +78,23 @@ govanswer serve --port 8000
 
 图谱依据和检索片段可以双向跳转。已有 PostgreSQL 快照可执行 `govanswer rag-link` 并重启服务，无需重新采集或导入。
 
-### 启用 PostgreSQL
+展开 **检索测试**，选择地区和事项，再输入问题。点击结果可查看对应原文。面板展示 BM25 与余弦相似度各自的名次和分数。
+
+### 启用 PostgreSQL 与混合检索
 
 在仓库根目录、已激活的虚拟环境中执行。下例用 Docker Compose 和仓库公开快照初始化新库。已有完整导出时，把导入路径换成 `var/foshan/export`。每次导入会替换当前 RAG 快照。
 
 ```bash
-python -m pip install -e '.[postgres]'
+python -m pip install -e '.[postgres,vector]'
 mkdir -p var
 test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
 docker compose up -d --wait rag
-govanswer rag-import --foshan-export data/foshan/stage1/20261228
+govanswer rag-model
+govanswer rag-import --vectors --foshan-export data/foshan/stage1/20261228
 govanswer serve --port 8011
 ```
+
+旧版 Compose 用户先备份数据库并确认有完整导出。新版使用独立的 `rag_vector_data` 卷，旧卷保留。向量模型只需下载一次。纯 BM25 模式只安装 `.[postgres]`，跳过 `rag-model` 并去掉 `--vectors`。重新导入时不带该参数会清除旧向量。
 
 打开 [图谱](http://127.0.0.1:8011/admin#kg) 或 [检索资料](http://127.0.0.1:8011/admin#rag)。新采集的资料需再次导入。未配置 PostgreSQL 时，网页保留文件检索和图谱浏览。详见[连接与更新说明](docs/usage.md#后台知识库)。
 
@@ -96,7 +103,7 @@ govanswer serve --port 8011
 | 负责人 | 源码目录 | 主要职责 |
 | --- | --- | --- |
 | 王毅 | [`interpretation/`](src/govanswer/interpretation) | 事项识别、事实抽取、更正和查询改写 |
-| 刘俊杰 | [`retrieval/`](src/govanswer/retrieval) | 指南切分、BM25 检索和按版本行号取证 |
+| 刘俊杰 | [`retrieval/`](src/govanswer/retrieval) | 结构化切分、BM25 与向量混合检索和按版本行号取证 |
 | 范彬 | [`kg/`](src/govanswer/kg) | 图谱构建、条件判断、材料规则和证据定位 |
 | 林楷川 | [`app/`](src/govanswer/app) | 会话编排、ReAct、网页和管理后台 |
 

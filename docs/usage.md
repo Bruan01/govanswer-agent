@@ -97,14 +97,15 @@ PYTHONPATH=src python scripts/dialogue_eval.py --online --data-dir var
 
 ### 导入与更新
 
-从仓库根目录执行。先按[采集说明](foshan-collection.md)生成完整导出。只有公开快照时，可以把下方路径改为 `data/foshan/stage1/20261228`。两种快照均有 958 条来源，分别有 741 和 223 条可检索。
+从仓库根目录执行。先按[采集说明](foshan-collection.md)生成完整导出。只有公开快照时，可以把下方路径改为 `data/foshan/stage1/20261228`。两种快照均有 958 条来源，分别有 741 和 180 条可检索。
 
 ```bash
-python -m pip install -e '.[postgres]'
+python -m pip install -e '.[postgres,vector]'
 mkdir -p var
 test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
 docker compose up -d --wait rag
-govanswer rag-import --foshan-export var/foshan/export
+govanswer rag-model
+govanswer rag-import --vectors --foshan-export var/foshan/export
 govanswer serve --port 8011
 ```
 
@@ -114,6 +115,15 @@ govanswer serve --port 8011
 - 启动时检测到数据库配置会优先使用 PostgreSQL。若启动失败，请检查服务、连接和导入状态。显式传入 `serve --foshan-export 路径` 可强制使用文件模式，此时后台只开放 KG 浏览。
 - 本机测试可执行 `GOVANSWER_TEST_POSTGRES=1 PYTHONPATH=src python -m unittest discover -s tests`。测试账户需要建库权限，测试结束后会删除其创建的随机名称测试库。
 
+### 向量检索与旧库升级
+
+- 新版 Compose 使用 `pgvector/pgvector:pg16` 和独立卷 `rag_vector_data`。旧版 `rag_data` 不会自动迁移。升级前备份旧库、保留密码文件并检查完整导出，再按上方步骤重新建库。回退时用旧版 Compose 和原卷启动。外部 PostgreSQL 须安装 pgvector，并允许创建 `vector` 扩展或预先启用。
+- `rag-model` 从 Hugging Face 下载固定版本的 Xenova/bge-small-zh-v1.5 量化 ONNX 文件和分词器，校验 SHA-256 后放入 `var/models/`。本地 CPU 做批量编码和查询编码。查询服务启动时校验文件和索引版本，模型缺失时使用 BM25。模型恢复或索引模式改变后重启网页服务。纯 BM25 导入可以只安装 `.[postgres]`，跳过模型下载和 `--vectors`。重新导入会替换全部索引，未传 `--vectors` 时清除旧向量。
+- 指南分离受理条件、流程、时限与收费，跳过待核对的流程模板。材料逐项保存，短问答保留问答对，文章按章节和情形分组。长文优先在约 400 字内按换行、句末和分句标点切分，连续无标点才按长度截断。短于等于 460 字的条件段保留完整。标题和小节参与检索，引用正文只用来源文本。导出正文的行号与试点固定版指南行号分别记录。
+- 按地区和事项限制候选后，BM25 与 pgvector 精确余弦检索各取最多 12 个片段。向量通道当前保留相似度至少 0.5 的结果。两路按名次从 1 开始，加权 RRF 分数为 `1.5 / (1 + BM25 名次) + 1 / (1 + 向量名次)`，未召回项贡献 0。去重和补发场景过滤后返回最多 3 条。阈值和权重是初始配置，分数不代表资格概率。
+- 完整本机导出有 741 条参考资料、1,517 个片段和同量 512 维向量。后台「检索测试」和网页使用同一检索器，测试框只输入非敏感样例。试点资格判定仍按图谱和固定原文执行。浏览器可直接打开[交互架构图](architecture.html)。
+- 验证 pgvector 可运行 `GOVANSWER_TEST_POSTGRES=1 GOVANSWER_TEST_VECTOR=1 PYTHONPATH=src python -m unittest discover -s tests`。需预先下载模型并授予测试账户建库权限。
+
 ## 接入佛山采集资料
 
 文件模式下，从仓库根目录启动时，网页优先读取 `var/foshan/export/`。导出位于其他位置时使用：
@@ -122,7 +132,7 @@ govanswer serve --port 8011
 govanswer serve --foshan-export /path/to/foshan/export
 ```
 
-若只有仓库中的公开快照，网页可用指南索引和结构化材料。完整 FAQ 和文章正文来自本机采集导出。首批导出共 958 条，检索只使用标记为 `reference` 的 741 条，按确认的事项与市本级或五区筛选。可以先补充办理地区，系统会在当前会话里记住它。询问可查事项时，会按已确认地区展示范围。地区缺失且要查具体事项时，系统先确认地区。返回资料的标题、地区与官方链接供核对。文件模式下，重启服务会重新读取本地导出。
+若只有仓库中的公开快照，网页可检索结构化材料，后台保留指南元数据。完整 FAQ 和文章正文来自本机采集导出。首批导出共 958 条，检索只使用标记为 `reference` 的 741 条，按确认的事项与市本级或五区筛选。可以先补充办理地区，系统会在当前会话里记住它。询问可查事项时，会按已确认地区展示范围。地区缺失且要查具体事项时，系统先确认地区。返回资料的标题、地区与官方链接供核对。文件模式下，重启服务会重新读取本地导出。
 
 `search_foshan` 为参考资料检索。三水试点的资格和条件判断继续使用图谱规则。配置在线 ReAct 后，工具返回的参考摘录会随本轮请求发送给已配置的模型服务。
 

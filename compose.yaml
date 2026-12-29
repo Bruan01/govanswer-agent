@@ -1,7 +1,7 @@
 name: govanswer
 services:
   rag:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: govanswer
       POSTGRES_USER: govanswer
@@ -10,7 +10,7 @@ services:
     ports:
       - "127.0.0.1:55432:5432"
     volumes:
-      - rag_data:/var/lib/postgresql/data
+      - rag_vector_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "govanswer", "-d", "govanswer"]
       interval: 3s
@@ -18,7 +18,7 @@ services:
       retries: 15
     restart: unless-stopped
 volumes:
-  rag_data:
+  rag_vector_data:
 secrets:
   rag_password:
     file: ./var/rag_password

@@ -51,19 +51,21 @@ Web chat uses ReAct by default. The model sees up to five recent exchanges, the 
 
 Online mode sends recent exchanges, case context, and relevant passages to the configured model provider. The application preserves graph conclusions and required follow-up questions. It checks citation IDs, numbers, and districts in model summaries. Follow the official links to verify current requirements. See the [usage guide (Chinese)](docs/usage.md) for model setup, tool traces, and HTTP endpoints.
 
+Open the [interactive architecture diagram](docs/architecture.html) locally to trace example conversations. Case checks use versioned guide lines. Reference searches combine BM25 and local BGE rankings within a service and district.
+
 ## Data coverage
 
 The [2026-12-28 snapshot](data/foshan/stage1/20261228/) counts each source record once, even when split into several passages. The table compares the web retrieval index built from each dataset.
 
 | Record type | Collected | Searchable in a fresh clone | Searchable with full local export |
 | --- | ---: | ---: | ---: |
-| Service guides | 43 | 43 | 43 |
+| Service guides | 43 | 0 | 43 |
 | Application materials | 180 | 180 | 180 |
 | Knowledge articles | 73 | 0 | 60 |
 | FAQs | 662 | 0 | 458 |
-| **Total** | **958** | **223** | **741** |
+| **Total** | **958** | **180** | **741** |
 
-The public repository includes source metadata for articles and FAQs. Follow the [collection guide](docs/foshan-collection.md) to build a full local export, then restart the server in file mode to load `var/foshan/export/`. The index excludes 214 date-sensitive records and 3 records on hold. The 741 reference records yield 892 passages.
+The 43 public guide records have metadata only. The public material summaries do not yield exact graph quotation links in this snapshot. The two pilots use separate versioned guides bundled with the application. Follow the [collection guide](docs/foshan-collection.md) to build a full local export, then restart the server in file mode to load `var/foshan/export/`. The index excludes 214 date-sensitive records and 3 records on hold. The 741 reference records yield 1,517 passages.
 
 The collection database at `var/foshan/crawl.sqlite3` stores sources and version history. The application database at `var/govanswer.sqlite3` stores conversations, model settings, and the administrator password hash. Both stay local.
 
@@ -76,27 +78,32 @@ Sign in to the admin console and select **知识库**. Both views are read-only.
 
 Navigate from graph evidence to a matching passage and back. For an existing PostgreSQL snapshot, run `govanswer rag-link` and restart the server to build links without reimporting sources.
 
-### Enable PostgreSQL
+Use **检索测试** to select a district and a service, then submit a query. Inspect lexical and cosine scores and open the exact source passage.
+
+### Enable PostgreSQL and hybrid retrieval
 
 Run these commands from the repository root in your activated virtual environment. The example uses Docker Compose and the public snapshot for a new database. For a complete local export, replace the import path with `var/foshan/export`. Each import replaces the current RAG snapshot.
 
 ```bash
-python -m pip install -e '.[postgres]'
+python -m pip install -e '.[postgres,vector]'
 mkdir -p var
 test -e var/rag_password || (umask 077 && openssl rand -hex 32 > var/rag_password)
 docker compose up -d --wait rag
-govanswer rag-import --foshan-export data/foshan/stage1/20261228
+govanswer rag-model
+govanswer rag-import --vectors --foshan-export data/foshan/stage1/20261228
 govanswer serve --port 8011
 ```
 
-Open the [graph](http://127.0.0.1:8011/admin#kg) or [source browser](http://127.0.0.1:8011/admin#rag). Import again after refreshing the export. For an external database, set `GOVANSWER_RAG_DSN` and enable the `pg_trgm` extension. Without PostgreSQL, graph browsing and file-based retrieval remain available.
+Back up older Compose databases and verify the full export before upgrading. The pgvector image uses a fresh `rag_vector_data` volume and keeps the older volume intact. Download the model once. For BM25 alone, install `.[postgres]`, skip `rag-model` and omit `--vectors`. Reimporting without that flag clears previous embeddings.
+
+Open the [graph](http://127.0.0.1:8011/admin#kg) or [source browser](http://127.0.0.1:8011/admin#rag). Import again after refreshing the export. For an external database, set `GOVANSWER_RAG_DSN` and enable `pg_trgm` and, for hybrid retrieval, `vector`. Without PostgreSQL, graph browsing and file-based retrieval remain available.
 
 ## Modules and maintainers
 
 | Maintainer | Source | Responsibility |
 | --- | --- | --- |
 | Wang Yi (王毅) | [`interpretation/`](src/govanswer/interpretation) | Identify services, extract and update facts, rewrite queries |
-| Liu Junjie (刘俊杰) | [`retrieval/`](src/govanswer/retrieval) | Segment guides, rank passages with BM25, fetch exact citations |
+| Liu Junjie (刘俊杰) | [`retrieval/`](src/govanswer/retrieval) | Segment guides, rank passages with BM25 and vector search, fetch exact citations |
 | Fan Bin (范彬) | [`kg/`](src/govanswer/kg) | Build the graph and evaluate eligibility, documents, and source locations |
 | Lin Kaichuan (林楷川) | [`app/`](src/govanswer/app) | Conversation workflow, ReAct, web chat, and admin console |
 

@@ -84,3 +84,11 @@
 .kb-links { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0; padding:12px; background:#f6f8f4; border-radius:8px; }
 .kb-links small { flex-basis:100%; overflow-wrap:anywhere; }
 .kb-links button { white-space:normal; overflow-wrap:anywhere; text-align:left; color:#385c40; padding:7px 10px; }
+.kb-probe { margin-bottom:14px; }
+.kb-probe summary { padding:14px 16px; color:#315944; cursor:pointer; font-weight:600; font-size:13px; }
+.kb-probe .kb-filters { padding-top:2px; }
+.kb-probe input { min-width:0; }
+.kb-result { background:white; display:grid; width:100%; padding:14px 16px; border:0; border-top:1px solid var(--line); gap:5px; text-align:left; cursor:pointer; font-size:13px; overflow-wrap:anywhere; }
+.kb-result small { color:#336647; font-variant-numeric:tabular-nums; }
+.kb-result span { color:#566657; line-height:1.6; }
+.kb-result:hover { background:#f6f9f4; }

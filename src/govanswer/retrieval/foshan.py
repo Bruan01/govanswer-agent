@@ -7,8 +7,8 @@ from pathlib import Path
 import re
 from urllib.parse import urlparse
 
-from ..contracts import Evidence, Reference
-from .chunking import fixed_split
+from ..contracts import Evidence
+from .passages import passages
 from .knowledge import Document, Index
 
 
@@ -52,16 +52,6 @@ def _rows(directory):
                         yield json.loads(line)
 
 
-def _content(row):
-    if row["kind"] == "guide":
-        # Use guide metadata and the dedicated conditions field. PDF workflow
-        # templates are explicitly flagged in this collection.
-        fields = row.get("fields") or {}
-        condition = (fields.get("item") or {}).get("ACCEPT_CONDITION")
-        return "\n".join(filter(None, (row["title"], condition)))
-    return row.get("text") or ""
-
-
 class FoshanCorpus:
     """Rank passages from the chosen snapshot, scoped by matter and district."""
 
@@ -74,26 +64,23 @@ class FoshanCorpus:
                 continue
             topics = row.get("topic_ids") or []
             region = row.get("region_code")
-            content = _content(row).strip()
             url = urlparse(row.get("url", ""))
-            if not content or not topics or region not in (CITY, *DISTRICTS) or url.scheme != "https" or not url.netloc:
+            if not topics or region not in (CITY, *DISTRICTS) or url.scheme != "https" or not url.netloc:
                 continue
 
+            chunks = list(passages(row))
+            if not chunks:
+                continue
             self.record_count += 1
-            chunks = fixed_split({"doc_id": row["id"], "title": row["title"], "text": content},
-                                 chunk_size=850, overlap=0)
-            for number, chunk in enumerate(chunks, 1):
+            for number, (label, lines, body) in enumerate(chunks, 1):
                 chunk_id = f'{row["id"]}:{number}'
-                section = SECTIONS[row["kind"]]
-                if row["kind"] == "material":
-                    section += f' · 第 {row["position"]} 项'
+                section = SECTIONS[row["kind"]] + (" · " + label if label else "")
                 version = str(row.get("version") or "")
-                lines = Reference(chunk["line_start"], chunk["line_end"]) if row["kind"] == "article" else None
                 self.evidence[chunk_id] = Evidence(
-                    "", version, row["url"], section, lines, chunk["text"],
+                    "", version, row["url"], section, lines, body,
                     title=row["title"], region=row["region"], source_id=row["id"], chunk_id=chunk_id,
                 )
-                doc = Document(chunk_id, row["title"], chunk["text"])
+                doc = Document(chunk_id, row["title"], label + " " + body)
                 for topic in topics:
                     groups[topic, region].append(doc)
         self.indexes = {key: Index(documents) for key, documents in groups.items()}
@@ -115,6 +102,7 @@ class FoshanCorpus:
 
 def expand_query(query):
     loss_terms = " 遗失 挂失 补领" if re.search(r"丢了|丢失|弄丢|不见", query) else ""
+    query = re.sub(r"怎么办|怎么|如何|请问|我想问|需要|什么|可以|请教", " ", query)
     return query.replace("社保卡", "社会保障卡 社保卡") + loss_terms
 
 
@@ -128,7 +116,8 @@ def select_hits(matter, candidates):
     for source in candidates:
         # Repeated FAQ entries and multiple chunks from one record should
         # not crowd out other evidence in the short chat response.
-        key = (source.title, source.source_id if source.lines and matter != "FS-007" else source.text)
+        key = (source.title, source.source_id if source.section.startswith(("知识条目", "办事指南"))
+               else source.text)
         hits.setdefault(key, replace(source, matter=matter))
         if len(hits) == 3:
             break
