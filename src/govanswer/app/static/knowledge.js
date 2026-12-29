@@ -92,7 +92,7 @@ const knowledge = (() => {
     }
     return dl;
   }
-  function open(tab) {
+  function open(tab, target) {
     clear();
     history.replaceState(null, '', '#' + tab);
     for (const name of ['kg', 'rag']) {
@@ -101,16 +101,17 @@ const knowledge = (() => {
       b.onclick = () => open(name);
     }
     const content = $('#kb-content');
-    if (tab === 'kg') graphPanel(content);
-    else load(content, 'rag/stats', {}, stats => ragPanel(content, stats));
+    if (tab === 'kg') graphPanel(content, target);
+    else load(content, 'rag/stats', {}, stats => ragPanel(content, stats, target));
   }
 
-  function graphPanel(content) {
+  function graphPanel(content, target) {
     const grid = el('div', 'kb-grid');
     const list = el('div', 'records-panel kb-nodes');
     const side = el('div'), graph = el('div', 'records-panel kb-graph');
     const filters = el('div', 'kb-filters');
     const q = search('搜索节点名称或 ID', () => fetchNodes(1));
+    if (target) q.value = target.node_id;
     let kind = '', stats;
     const stack = [];
     filters.append(q);
@@ -140,7 +141,10 @@ const knowledge = (() => {
           side.append(b);
         }
         side.append(pager(data.total + ' 项 · 第 ' + page + ' 页', page, page * 10 < data.total, fetchNodes));
-        if (data.items.length) focusNode(data.items[0].id);
+        if (target && data.items.some(row => row.id === target.node_id)) {
+          focusNode(target.node_id, '', 1, target.evidence_no);
+          target = null;
+        } else if (data.items.length) focusNode(data.items[0].id);
         else graph.replaceChildren(el('div', 'kb-message', '没有匹配节点，请调整名称或类型。'));
       });
     }
@@ -163,6 +167,16 @@ const knowledge = (() => {
           info.append(pager('原文依据 ' + evidence + ' / ' + evidenceCount, evidence, evidence < evidenceCount,
             n => focusNode(id, relation, page, n)), el('blockquote', '', ref.quote),
             el('small', '', ref.guide + ' · 版本 ' + ref.version + ' · ' + ref.field));
+        }
+        if (data.links) {
+          const block = el('div', 'kb-links');
+          if (!data.links.length) block.append(el('small', '', '这条依据暂无核验一致的 RAG 片段。'));
+          for (const link of data.links) {
+            block.append(el('strong', '', '关联检索片段'),
+              button(link.title + ' · 片段 ' + link.page + ' ↗', () => open('rag', link)),
+              el('small', '', link.locator || link.passage));
+          }
+          info.append(block);
         }
         const labels = { guide: '指南', name: '名称', version: '版本', task_code: '事项编码', dept_name: '办理部门',
           area: '区域', handle_types: '办理方式', promise_days: '承诺天数', url: '原文', eligibility: '资格条件',
@@ -230,9 +244,10 @@ const knowledge = (() => {
     canvas.replaceChildren(root);
   }
 
-  function ragPanel(content, stats) {
+  function ragPanel(content, stats, target) {
     metrics([['来源总数', stats.total, 'PostgreSQL'], ['参与检索', stats.indexed, '已建立 BM25 索引'],
-      ['检索片段', stats.chunks, '按来源分段'], ['未参与检索', stats.total - stats.indexed, '特定事件、待核验或仅元数据']]);
+      ['检索片段', stats.chunks, stats.linked_chunks == null ? '按来源分段' :
+        stats.linked_chunks + ' 个片段关联 ' + stats.linked_nodes + ' 个图谱节点'], ['未参与检索', stats.total - stats.indexed, '特定事件、待核验或仅元数据']]);
     const panel = el('div', 'records-panel'), filters = el('div', 'kb-filters');
     const list = el('div', 'kb-docs');
     const q = search('搜索资料标题或完整 ID', reset);
@@ -260,6 +275,13 @@ const knowledge = (() => {
       cursors.length = 1;
       fetchPage(1);
     }
+    function showSource(item, page = 1) {
+      $('#kb-title').textContent = item.title;
+      $('#kb-detail').replaceChildren();
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      source(item.id, page);
+    }
     function fetchPage(page) {
       load(list, 'rag', { ...params, q: q.value, after: cursors[page-1] }, data => {
         const rows = el('div');
@@ -267,13 +289,7 @@ const knowledge = (() => {
         for (const h of ['资料标题 / 编号', '类别', '地区', '检索状态', '片段', '']) head.append(el('span', '', h));
         rows.append(head);
         for (const item of data.items) {
-          const b = button('', () => {
-            $('#kb-title').textContent = item.title;
-            $('#kb-detail').replaceChildren();
-            dialog.showModal();
-            dialog.scrollTop = 0;
-            source(item.id);
-          }, 'kb-row');
+          const b = button('', () => showSource(item), 'kb-row');
           const title = el('div');
           title.append(el('strong', '', item.title), el('small', '', item.id));
           b.append(title, el('span', '', stats.labels[item.kind]), el('span', '', item.region),
@@ -303,6 +319,17 @@ const knowledge = (() => {
           detail.append(pager('检索片段 ' + page + ' / ' + item.chunks, page, page < item.chunks,
             n => source(id, n, body)), el('small', '', hit.section + lines), el('blockquote', '', hit.text));
         } else detail.append(el('p', 'kb-note', '这条资料未进入问答检索索引。'));
+        if (item.links?.length) {
+          const block = el('div', 'kb-links');
+          block.append(el('strong', '', '当前片段关联的图谱依据'), el('small', '', item.passage));
+          for (const link of item.links) {
+            const label = link.node.label + ' · 依据 ' + link.evidence_no + ' ↗';
+            const b = button(label, () => open('kg', link));
+            b.title = link.node_id + ' · ' + link.field;
+            block.append(b);
+          }
+          detail.append(block);
+        } else if (hit) detail.append(el('p', 'kb-note', '当前片段暂无已核验的图谱关联。'));
         if (!item.size) detail.append(el('p', 'kb-note', '当前快照未收录正文。'));
         else if (item.preview !== hit?.text || item.pages > 1) {
           detail.append(pager('原文 ' + body + ' / ' + item.pages + ' · ' + formatNumber(item.size) + ' 字',
@@ -311,7 +338,9 @@ const knowledge = (() => {
         detail.append(fields({ 记录编号: item.id, 上级编号: m.parent_id, 质量标记: m.quality_flags }));
       });
     }
+    if (target) q.value = target.source_id;
     reset();
+    if (target) showSource({ id: target.source_id, title: target.title }, target.page);
   }
   return { open, clear };
 })();

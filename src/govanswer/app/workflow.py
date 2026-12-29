@@ -14,6 +14,7 @@ from ..retrieval.guides import REGION_CODE
 class Statement:
     text: str
     references: tuple[Reference, ...]
+    node_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,7 @@ class Question:
     field: str
     text: str
     references: tuple[Reference, ...]
+    node_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -125,6 +127,20 @@ class Workflow:
         self.retrieve_evidence = retrieve_evidence
         self.interpret_pending = interpret_pending
 
+    def evidence_for(self, case, query, assessment, corpus=None):
+        hits = self.retrieve_evidence(case.matter, self.supported[case.matter], query,
+                                      tuple(sorted(assessment.references)))
+        if hits and hasattr(corpus, "annotate"):
+            claims = list(assessment.statements)
+            if assessment.question:
+                claims.append(assessment.question)
+            nodes = {}
+            for claim in claims:
+                for ref in claim.references:
+                    nodes.setdefault(ref, set()).update(claim.node_ids)
+            return corpus.annotate(hits, nodes)
+        return hits
+
     def describe_capabilities(self, state: Session, reference_topics=(), *, region="", summarize=False) -> Turn:
         titles = {**MATTER_TITLES, "FS-002": "出生医学证明首次签发"}
         rule_matters = self.supported if region in ("", REGION_CODE) else {}
@@ -159,7 +175,7 @@ class Workflow:
         active = state.cases.get(state.active) if state.active else None
         return self.interpret_turn(text, active)
 
-    def handle_turn(self, state: Session, text: str) -> Turn:
+    def handle_turn(self, state: Session, text: str, *, corpus=None) -> Turn:
         if not isinstance(text, str) or not text.strip() or len(text) > 1000:
             raise ValueError("message must contain 1 to 1000 characters")
         active = state.cases.get(state.active) if state.active else None
@@ -211,7 +227,7 @@ class Workflow:
 
         references = assessment.references
         version = self.supported[matter]
-        evidence = self.retrieve_evidence(matter, version, parsed.query or text, tuple(sorted(references)))
+        evidence = self.evidence_for(updated, parsed.query or text, assessment, corpus)
         sourced = {
             item.lines: item for item in evidence
             if item.matter == matter and item.version == version and item.url and item.text.strip()

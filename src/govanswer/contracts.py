@@ -36,6 +36,8 @@ class Evidence:
     title: str = ""
     region: str = ""
     source_id: str = ""
+    chunk_id: str = ""
+    kg_nodes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

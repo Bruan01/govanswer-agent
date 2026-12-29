@@ -74,6 +74,8 @@ Sign in to the admin console and select **知识库**. Both views are read-only.
 - **Knowledge graph (KG)** uses the same graph as the assistant. Search by name, ID or type, follow directed edges, and inspect node properties and quoted evidence. The current snapshot contains 392 nodes and 434 edges.
 - **Retrieval sources (RAG)** uses PostgreSQL. Filter by district, service, source type or indexing status, and search by title or exact ID. Pages contain 10, 20 or 50 records. Source text and indexed passages load on demand.
 
+Navigate from graph evidence to a matching passage and back. For an existing PostgreSQL snapshot, run `govanswer rag-link` and restart the server to build links without reimporting sources.
+
 ### Enable PostgreSQL
 
 Run these commands from the repository root in your activated virtual environment. The example uses Docker Compose and the public snapshot for a new database. For a complete local export, replace the import path with `var/foshan/export`. Each import replaces the current RAG snapshot.

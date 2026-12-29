@@ -145,7 +145,7 @@ class ToolContext:
             refs = self.assessment.references
             matter = self.case.matter
             version = self.workflow.supported[matter]
-            hits = self.workflow.retrieve_evidence(matter, version, self.parsed.query or self.text, tuple(sorted(refs)))
+            hits = self.workflow.evidence_for(self.case, self.parsed.query or self.text, self.assessment, self.corpus)
             self.evidence = tuple(item for item in hits if item.matter == matter and item.version == version
                                   and item.lines in refs and item.url and item.text.strip())
             return {"status": "ok", "evidence": [dict(asdict(item), citation=f"E{number}")
@@ -312,7 +312,7 @@ class ReactAgent:
             return context.result()
         if context.scope in {"social", "capabilities", "matter_unclear", "clarify_region"}:
             return context.result()
-        return turn_data(self.workflow.handle_turn(state, text))
+        return turn_data(self.workflow.handle_turn(state, text, corpus=self.corpus))
 
     def run(self, state, text, config, emit=lambda event, data: None, *, history=(), presented=()):
         trace, usage = [], {}
